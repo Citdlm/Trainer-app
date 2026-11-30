@@ -118,7 +118,7 @@ window.HB=function(){
 var KEY="entreno-lucia-v1";
 var rawSaved={};
 try{rawSaved=JSON.parse(localStorage.getItem(KEY)||"{}");}catch(e){rawSaved={};}
-if(rawSaved.model&&/^claude-/i.test(rawSaved.model))rawSaved.model="gemini-2.5-flash";
+if(rawSaved.model&&/^(claude-|gemini-2\.5-flash(-lite)?$)/i.test(rawSaved.model))rawSaved.model="gemini-3.8-flash";
 
 window.st=Object.assign({
   view:"train",
@@ -130,7 +130,7 @@ window.st=Object.assign({
   food:[],
   log:[],
   apiKey:"",
-  model:"gemini-2.5-flash",
+  model:"gemini-3.8-flash",
   hc:{available:false,granted:false},
   openEx:null,
   meas:[],
@@ -399,7 +399,7 @@ function toast(m){
 function today(){return new Date().toDateString();}
 function esc(s){
   return String(s==null?"":s).replace(/[&<>"]/g,function(c){
-    return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]);
+    return({"&":"&","<":"<",">":">",'"':"""}[c]);
   });
 }
 
@@ -444,7 +444,7 @@ function mergeState(remote){
     if(remote.notif)st.notif=remote.notif;
     if(remote.sess)st.sess=Object.assign({checks:{},sets:{},start:null},remote.sess);
     if(remote.apiKey)st.apiKey=remote.apiKey;
-    if(remote.model&&!/^claude-/i.test(remote.model))st.model=remote.model;
+    if(remote.model&&!/^(claude-|gemini-2\.5-flash(-lite)?$)/i.test(remote.model))st.model=remote.model;
     st.updatedAt=remote.updatedAt;
   }else if(!st.apiKey&&remote.apiKey){
     st.apiKey=remote.apiKey;
@@ -625,7 +625,7 @@ function vTrain(){
           '<h3>🌙 Moon Cycle · 5 días de alivio</h3>'+
           '<button class="alt" id="exit_moon">Volver a rutina</button>'+
         '</div>'+
-        '<span class="tag pink">${esc(md.pain)}</span>'.replace("${esc(md.pain)}",esc(md.pain))+
+        '<span class="tag pink">'+esc(md.pain)+'</span>'+
         '<p class="note">'+esc(md.desc)+'</p>'+
       '</div>'+
       '<div class="chips">'+mChips+'</div>'+
@@ -647,7 +647,7 @@ function vTrain(){
     '<div class="chips">'+pChips+'</div>'+
     '<div class="card"><h3>'+p.name+'</h3><span class="tag">'+p.sub+'</span><p class="note">'+p.desc+'</p></div>'+
     '<div class="chips">'+dChips+'</div>'+
-    '<h2>Calentamiento (6 min)</h2><div class="card">${renderPrepList(WARM,"w")}</div>'.replace("${renderPrepList(WARM,\"w\")}",renderPrepList(WARM,"w"))+
+    '<h2>Calentamiento (6 min)</h2><div class="card">'+renderPrepList(WARM,"w")+'</div>'+
     '<h2>'+d.n+'</h2><div class="card">'+renderExList(d.ex,"e",false)+'</div>'+
     '<h2>Estiramiento (6 min)</h2><div class="card">'+renderPrepList(COOL,"c")+'</div>'+
     '<button class="main" id="finish">Terminar y guardar sesión</button>'+
@@ -775,6 +775,20 @@ function shrink(file){
   });
 }
 
+async function callGeminiModel(mdl,parts){
+  var r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(mdl)+":generateContent?key="+encodeURIComponent(st.apiKey),{
+    method:"POST",
+    headers:{"content-type":"application/json"},
+    body:JSON.stringify({contents:[{parts:parts}],generationConfig:{responseMimeType:"application/json",temperature:0.2}})
+  });
+  var j=await r.json();
+  if(!r.ok)throw new Error((j.error&&j.error.message)||String(r.status));
+  var c0=j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts;
+  var raw=(c0||[]).map(function(p){return p.text||"";}).join("");
+  var t=raw.replace(/```json|```/g,"").trim();
+  return JSON.parse(t.slice(t.indexOf("{"),t.lastIndexOf("}")+1));
+}
+
 async function estimate(){
   if(!st.apiKey)return toast("Pon tu API key de Google AI Studio en Ajustes");
   if(!draft.img&&!draft.text.trim())return toast("Agrega foto o texto");
@@ -783,20 +797,22 @@ async function estimate(){
   var parts=[];
   if(draft.img)parts.push({inline_data:{mime_type:"image/jpeg",data:draft.img.b64}});
   parts.push({text:"Categoría: "+selCat.name+"\nComida: "+(draft.text||"(solo foto)")+"\nEstima las calorías de esta comida/porción. Responde SOLO con un JSON válido: {\"name\":string corto,\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"notes\":string con supuestos de porción}. Es una estimación aproximada; en México asume porciones típicas."});
-  try{
-    var mdl=encodeURIComponent(st.model||"gemini-2.5-flash");
-    var r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+mdl+":generateContent?key="+encodeURIComponent(st.apiKey),{
-      method:"POST",
-      headers:{"content-type":"application/json"},
-      body:JSON.stringify({contents:[{parts:parts}],generationConfig:{responseMimeType:"application/json",temperature:0.2}})
-    });
-    var j=await r.json();
-    if(!r.ok)throw new Error((j.error&&j.error.message)||r.status);
-    var c0=j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts;
-    var raw=(c0||[]).map(function(p){return p.text||"";}).join("");
-    var t=raw.replace(/```json|```/g,"").trim();
-    draft.res=JSON.parse(t.slice(t.indexOf("{"),t.lastIndexOf("}")+1));
-  }catch(e){toast("Error IA: "+e.message);}
+  var primary=(st.model||"gemini-3.8-flash").trim();
+  var queue=[primary,"gemini-3.8-flash","gemini-3.1-flash-lite","gemini-3.6-flash"].filter(function(m,idx,arr){
+    return m&&arr.indexOf(m)===idx;
+  });
+  var lastErr=null;
+  for(var i=0;i<queue.length;i++){
+    try{
+      draft.res=await callGeminiModel(queue[i],parts);
+      lastErr=null;
+      break;
+    }catch(e){
+      lastErr=e;
+      if(!/high demand|no longer available|not found|503|404/i.test(e.message))break;
+    }
+  }
+  if(lastErr)toast("Error IA: "+lastErr.message);
   draft.busy=false;render();
 }
 
