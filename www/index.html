@@ -17,7 +17,18 @@
     --lav:#5b4f7a;--line:#3a4637;
   }
 }
-*{box-sizing:border-box}
+*{
+  box-sizing:border-box;
+  -webkit-tap-highlight-color:transparent;
+}
+button,.chip,.meal-row,.set,.fav-chip{
+  user-select:none;
+  -webkit-user-select:none;
+  outline:none;
+}
+button:active,.chip:active,.meal-row:active,.set:active{
+  opacity:.82;
+}
 html,body{margin:0}
 body{
   background:var(--bg);color:var(--ink);
