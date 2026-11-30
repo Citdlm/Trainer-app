@@ -1,9 +1,18 @@
-var HB = window.HB = function(){
-  return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.HealthBridge;
-};
+function getSt(){
+  return window.st||{
+    phase:1,day:0,moonMode:false,moonDay:0,
+    sess:{checks:{},sets:{},start:null},
+    food:[],log:[],meas:[],goal:null,scrub:null,
+    lock:false,openEx:null,hc:{available:false,granted:false},
+    notif:{w:{on:false,t:"18:00",d:[1,3,5]},f:{on:false,t:"14:00"}}
+  };
+}
+function getHB(){
+  return window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.HealthBridge;
+}
 
 /* ===== Ejercicio / Estiramiento / Calentamiento → patrón de animación + músculos ===== */
-const MAP=[
+var MAP=[
   [/círculos de cadera/i,"hipcircles",["glúteos","core"]],
   [/gato-vaca/i,"catcow",["espalda","core"]],
   [/sentadilla profunda/i,"deepsquat",["glúteos","cuádriceps","core"]],
@@ -53,11 +62,11 @@ const MAP=[
 ];
 
 function info(n){
-  const r=MAP.find(x=>x[0].test(n));
+  var r=MAP.find(function(x){return x[0].test(n);});
   return r?{pat:r[1],m:r[2]}:{pat:"squat",m:["core"]};
 }
 
-const POSE={
+var POSE={
   squat:[[50,14,50,27,50,54,50,71,50,88,50,71,50,88,58,36,66,32],[52,32,47,44,36,68,62,70,52,88,62,70,52,88,58,44,68,42]],
   sumosquat:[[50,14,50,27,50,54,42,71,36,88,58,71,64,88,50,40,50,52],[50,32,50,44,50,68,34,70,32,88,66,70,68,88,50,54,50,66]],
   deepsquat:[[50,24,50,36,44,60,62,64,56,88,38,64,44,88,54,48,52,58],[50,34,50,46,46,72,66,68,58,88,34,68,42,88,56,58,50,66]],
@@ -105,7 +114,7 @@ const POSE={
   downwarddog:[[64,66,58,58,42,32,28,58,16,86,32,60,18,82,68,72,78,86],[64,66,58,58,42,32,32,60,18,82,28,58,16,86,68,72,78,86]]
 };
 
-const NS="http://www.w3.org/2000/svg";
+var NS="http://www.w3.org/2000/svg";
 function figSVG(pat){
   return '<svg class="fig" data-pat="'+pat+'" viewBox="0 0 100 96" style="width:100%;max-width:300px;background:var(--bg);border-radius:12px"></svg>';
 }
@@ -113,7 +122,8 @@ function zoneColor(z,act,heat){
   return act.has(z)?"var(--sakura)":heat[z]?"rgba(138,164,124,"+Math.min(.3+.18*heat[z],.85)+")":"var(--line)";
 }
 function bodySVG(act,heat){
-  const c=z=>'fill="'+zoneColor(z,act,heat||{})+'"',B='fill="var(--line)"';
+  function c(z){return 'fill="'+zoneColor(z,act,heat||{})+'"';}
+  var B='fill="var(--line)"';
   return '<svg viewBox="0 0 140 150" style="width:100%;max-width:300px"><g>'+
     '<circle cx="35" cy="14" r="9" '+B+'/><rect x="21" y="26" width="28" height="50" rx="12" '+B+'/>'+
     '<rect x="9" y="28" width="9" height="44" rx="4" '+B+'/><rect x="52" y="28" width="9" height="44" rx="4" '+B+'/>'+
@@ -135,23 +145,24 @@ function bodySVG(act,heat){
 }
 
 function exVisual(n){
-  const i=info(n);
+  var i=info(n);
+  var tags=i.m.map(function(z){return '<span class="tag">'+z+'</span>';}).join(" ")||'<span class="note">Cuerpo completo</span>';
   return '<div style="margin-top:8px">'+figSVG(i.pat)+
     '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+
     '<div style="flex:1;min-width:150px">'+bodySVG(new Set(i.m),{})+'<p class="note" style="text-align:center">frente · espalda</p></div>'+
-    '<div>'+(i.m.map(z=>'<span class="tag">'+z+'</span>').join(" ")||'<span class="note">Cuerpo completo</span>')+'</div>'+
+    '<div>'+tags+'</div>'+
     '</div></div>';
 }
 
 /* animación */
-let animOn=false;
+var animOn=false;
 function startAnims(){
-  document.querySelectorAll("svg.fig").forEach(s=>{
+  document.querySelectorAll("svg.fig").forEach(function(s){
     if(s.dataset.ok)return;
     s.dataset.ok=1;
-    const mk=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);s.appendChild(e);return e};
+    function mk(t,a){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);s.appendChild(e);return e;}
     mk("line",{x1:0,y1:90,x2:100,y2:90,stroke:"var(--line)","stroke-width":2});
-    const L=()=>mk("polyline",{fill:"none","stroke-width":4.5,"stroke-linecap":"round","stroke-linejoin":"round"});
+    function L(){return mk("polyline",{fill:"none","stroke-width":4.5,"stroke-linecap":"round","stroke-linejoin":"round"});}
     s._p={leg2:L(),leg1:L(),torso:L(),arm:L()};
     s._p.leg2.setAttribute("stroke","var(--sage)");
     s._p.leg1.setAttribute("stroke","var(--sageD)");
@@ -159,15 +170,15 @@ function startAnims(){
     s._p.arm.setAttribute("stroke","var(--sakuraD)");
     s._h=mk("circle",{r:6,fill:"var(--sageD)"});
   });
-  if(!animOn){animOn=true;requestAnimationFrame(tick)}
+  if(!animOn){animOn=true;requestAnimationFrame(tick);}
 }
 function tick(t){
-  document.querySelectorAll("svg.fig").forEach(s=>{
+  document.querySelectorAll("svg.fig").forEach(function(s){
     if(!s._p)return;
-    const P=POSE[s.dataset.pat]||POSE.squat;
-    const k=(1-Math.cos(t/2600*2*Math.PI))/2;
-    const q=P[0].map((a,i)=>a+(P[1][i]-a)*k);
-    const pt=i=>q[2*i]+","+q[2*i+1];
+    var P=POSE[s.dataset.pat]||POSE.squat;
+    var k=(1-Math.cos(t/2600*2*Math.PI))/2;
+    var q=P[0].map(function(a,i){return a+(P[1][i]-a)*k;});
+    function pt(i){return q[2*i]+","+q[2*i+1];}
     s._h.setAttribute("cx",q[0]);s._h.setAttribute("cy",q[1]);
     s._p.torso.setAttribute("points",pt(1)+" "+pt(2));
     s._p.leg1.setAttribute("points",pt(2)+" "+pt(3)+" "+pt(4));
@@ -178,131 +189,212 @@ function tick(t){
 }
 
 /* ===== Racha semanal ===== */
-const DAY=864e5,mon=d=>{const x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x.getTime()};
-const cntWeek=w=>st.log.filter(s=>s.start>=w&&s.start<w+7*DAY).length;
+var DAY=864e5;
+function mon(d){var x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x.getTime();}
+function cntWeek(w){var s=getSt();return(s.log||[]).filter(function(x){return x.start>=w&&x.start<w+7*DAY;}).length;}
 function streakInfo(){
-  const p=PHASES.find(x=>x.id===st.phase)||PHASES[0],goal=p.days.length;
-  let w=mon(Date.now()),n=0;
-  const cur=cntWeek(w);if(cur>=goal)n++;w-=7*DAY;
-  while(cntWeek(w)>=goal&&n<520){n++;w-=7*DAY}
-  const m0=mon(Date.now()),dots=Array.from({length:7},(_,i)=>st.log.some(s=>s.start>=m0+i*DAY&&s.start<m0+(i+1)*DAY));
-  return{n,cur,goal,dots};
+  var s=getSt(),pList=window.PHASES||[{id:1,days:[1,2,3]}];
+  var p=pList.find(function(x){return x.id===s.phase;})||pList[0],goal=p.days.length;
+  var w=mon(Date.now()),n=0;
+  var cur=cntWeek(w);if(cur>=goal)n++;w-=7*DAY;
+  while(cntWeek(w)>=goal&&n<520){n++;w-=7*DAY;}
+  var m0=mon(Date.now()),dots=[];
+  for(var i=0;i<7;i++){
+    (function(idx){
+      dots.push((s.log||[]).some(function(x){return x.start>=m0+idx*DAY&&x.start<m0+(idx+1)*DAY;}));
+    })(i);
+  }
+  return{n:n,cur:cur,goal:goal,dots:dots};
 }
 
 /* ===== Avatar ===== */
 function smooth(pts){
-  const n=pts.length;let d="M"+pts[0][0]+","+pts[0][1];
-  for(let i=0;i<n;i++){
-    const p0=pts[(i-1+n)%n],p1=pts[i],p2=pts[(i+1)%n],p3=pts[(i+2)%n];
+  var n=pts.length,d="M"+pts[0][0]+","+pts[0][1];
+  for(var i=0;i<n;i++){
+    var p0=pts[(i-1+n)%n],p1=pts[i],p2=pts[(i+1)%n],p3=pts[(i+2)%n];
     d+="C"+(p1[0]+(p2[0]-p0[0])/6)+","+(p1[1]+(p2[1]-p0[1])/6)+" "+(p2[0]-(p3[0]-p1[0])/6)+","+(p2[1]-(p3[1]-p1[1])/6)+" "+p2[0]+","+p2[1];
   }
   return d+"Z";
 }
 function frontPath(m){
-  const w=m.waist*.25,h=m.hip*.26,t=2+m.thigh*.38,cx=70,
+  var w=m.waist*.25,h=m.hip*.26,t=2+m.thigh*.38,cx=70,
     R=[[6,32],[26,42],[24,70],[w,100],[h,135],[t,160],[t-3,205],[t-8,262],[t-8,272],[3,272],[4,205],[2,152]],
-    L=R.slice().reverse().map(p=>[-p[0],p[1]]);
-  return smooth(R.concat(L).map(p=>[cx+p[0],p[1]]));
+    L=R.slice().reverse().map(function(p){return[-p[0],p[1]];});
+  return smooth(R.concat(L).map(function(p){return[cx+p[0],p[1]];}));
 }
 function sidePath(m){
-  const gl=m.hip*.17,bl=m.waist*.12,th=m.thigh*.13+3,cx=70,
+  var gl=m.hip*.17,bl=m.waist*.12,th=m.thigh*.13+3,cx=70,
     P=[[-5,33],[-12,62],[-8,102],[-gl*.7,125],[-gl,142],[-gl*.6,172],[-7,205],[-9,235],[-8,272],[16,274],[6,262],[7,205],[th,172],[9,140],[bl,102],[14,66],[6,34]];
-  return smooth(P.map(p=>[cx+p[0],p[1]]));
+  return smooth(P.map(function(p){return[cx+p[0],p[1]];}));
 }
 function measAt(dayTs){
-  const a=st.meas.slice().sort((x,y)=>x.t-y.t);if(!a.length)return null;if(dayTs<=a[0].t)return a[0];
-  for(let i=1;i<a.length;i++)if(dayTs<=a[i].t){
-    const k=(dayTs-a[i-1].t)/(a[i].t-a[i-1].t),f=K=>a[i-1][K]+(a[i][K]-a[i-1][K])*k;
-    return{waist:f("waist"),hip:f("hip"),thigh:f("thigh")};
+  var s=getSt(),a=(s.meas||[]).slice().sort(function(x,y){return x.t-y.t;});
+  if(!a.length)return null;
+  if(dayTs<=a[0].t)return a[0];
+  for(var i=1;i<a.length;i++){
+    if(dayTs<=a[i].t){
+      var k=(dayTs-a[i-1].t)/(a[i].t-a[i-1].t);
+      function f(K){return a[i-1][K]+(a[i][K]-a[i-1][K])*k;}
+      return{waist:f("waist"),hip:f("hip"),thigh:f("thigh")};
+    }
   }
   return a[a.length-1];
 }
 function avatarBlock(){
-  const a=st.meas.slice().sort((x,y)=>x.t-y.t);
+  var s=getSt(),a=(s.meas||[]).slice().sort(function(x,y){return x.t-y.t;});
   if(!a.length)return '<p class="note">Guarda tus medidas para ver tu avatar.</p>';
-  const first=a[0].t,span=Math.max(0,Date.now()-first),sc=st.scrub==null?span:Math.min(st.scrub,span),ts=first+sc,m=measAt(ts),g=st.goal,
+  var first=a[0].t,span=Math.max(0,Date.now()-first),sc=s.scrub==null?span:Math.min(s.scrub,span),ts=first+sc,m=measAt(ts),g=s.goal,
     ghost=g?'<path d="'+frontPath(g)+'" fill="none" stroke="var(--sakura)" stroke-width="2" stroke-dasharray="5 4"/>':"",
     ghostS=g?'<path d="'+sidePath(g)+'" fill="none" stroke="var(--sakura)" stroke-width="2" stroke-dasharray="5 4"/>':"",
-    st0=a[0],d=K=>(m[K]-st0[K]).toFixed(1),
-    arms='<line x1="44" y1="48" x2="'+(70-m.hip*.26-8)+'" y2="130" stroke="var(--sage)" stroke-width="9" stroke-linecap="round" opacity=".6"/><line x1="96" y1="48" x2="'+(70+m.hip*.26+8)+'" y2="130" stroke="var(--sage)" stroke-width="9" stroke-linecap="round" opacity=".6"/>';
+    st0=a[0];
+  function d(K){return(m[K]-st0[K]).toFixed(1);}
+  var arms='<line x1="44" y1="48" x2="'+(70-m.hip*.26-8)+'" y2="130" stroke="var(--sage)" stroke-width="9" stroke-linecap="round" opacity=".6"/><line x1="96" y1="48" x2="'+(70+m.hip*.26+8)+'" y2="130" stroke="var(--sage)" stroke-width="9" stroke-linecap="round" opacity=".6"/>';
   return '<svg viewBox="0 0 280 290" style="width:100%;max-width:420px"><g transform="translate(0,0)"><circle cx="70" cy="18" r="11" fill="var(--sage)" opacity=".6"/>'+arms+'<path d="'+frontPath(m)+'" fill="var(--sage)" fill-opacity=".45" stroke="var(--sageD)" stroke-width="2"/>'+ghost+'</g>'+
     '<g transform="translate(140,0)"><circle cx="72" cy="18" r="11" fill="var(--sage)" opacity=".6"/><path d="'+sidePath(m)+'" fill="var(--sage)" fill-opacity=".45" stroke="var(--sageD)" stroke-width="2"/>'+ghostS+'</g></svg>'+
     '<input type="range" id="scrub" min="0" max="'+Math.max(1,span)+'" step="'+DAY+'" value="'+sc+'" style="width:100%" '+(span<DAY?"disabled":"")+'>'+
     '<p class="note">'+new Date(ts).toLocaleDateString("es-MX",{day:"numeric",month:"long"})+' · cintura '+d("waist")+' cm · cadera '+d("hip")+' cm · muslo '+d("thigh")+' cm (vs. tu primer registro)'+(g?" · línea punteada = tu meta":"")+'</p>';
 }
 function weekHeat(){
-  const h={},lim=Date.now()-7*DAY;
-  st.log.filter(s=>s.start>lim).forEach(s=>(s.muscles||[]).forEach(z=>h[z]=(h[z]||0)+1));
+  var s=getSt(),h={},lim=Date.now()-7*DAY;
+  (s.log||[]).filter(function(x){return x.start>lim;}).forEach(function(x){
+    (x.muscles||[]).forEach(function(z){h[z]=(h[z]||0)+1;});
+  });
   return h;
 }
 function vProg(){
-  const S=streakInfo(),h=weekHeat(),last=st.meas.slice().sort((x,y)=>y.t-x.t)[0]||{},g=st.goal||{},D=["L","M","X","J","V","S","D"],
-    num=(id,v,ph)=>'<input type="number" id="'+id+'" value="'+(v||"")+'" placeholder="'+ph+'" style="width:30%">';
+  var s=getSt(),S=streakInfo(),h=weekHeat(),last=(s.meas||[]).slice().sort(function(x,y){return y.t-x.t;})[0]||{},g=s.goal||{},D=["L","M","X","J","V","S","D"];
+  function num(id,v,ph){return '<input type="number" id="'+id+'" value="'+(v||"")+'" placeholder="'+ph+'" style="width:30%">';}
+  var dotsHtml=S.dots.map(function(x,i){
+    return '<span style="flex:1;text-align:center;padding:8px 0;border-radius:10px;background:'+(x?"var(--sage)":"var(--line)")+';color:'+(x?"#fff":"var(--soft)")+'">'+D[i]+'</span>';
+  }).join("");
+  var logList=(s.log||[]).slice(-6).reverse().map(function(item,i){
+    var idx=s.log.length-1-i;
+    var hrTxt=item.hr?(' · ♥ '+item.hr.avg+' prom / '+item.hr.max+' máx (reloj)'):"";
+    var btnTxt=item.hr?"":'<button class="alt" data-f="hr" data-i="'+idx+'">♥ Reloj</button>';
+    return '<div class="row"><div style="flex:1"><b>'+esc(item.title)+'</b><br><span class="note">'+new Date(item.start).toLocaleDateString("es-MX",{day:"numeric",month:"short"})+' · '+Math.round((item.end-item.start)/60000)+' min'+hrTxt+'</span></div>'+btnTxt+'</div>';
+  }).join("")||'<span class="note">Aún no hay sesiones.</span>';
+
   return '<h1>Progreso</h1>'+
     '<div class="card"><div class="big">🔥 '+S.n+' '+(S.n===1?"semana":"semanas")+'</div><span class="note">racha cumpliendo tu meta semanal ('+S.goal+' sesiones). Esta semana: '+S.cur+'/'+S.goal+'. Los días de descanso o Moon Cycle no rompen la racha.</span>'+
-    '<div style="display:flex;gap:6px;margin-top:8px">'+S.dots.map((x,i)=>'<span style="flex:1;text-align:center;padding:8px 0;border-radius:10px;background:'+(x?"var(--sage)":"var(--line)")+';color:'+(x?"#fff":"var(--soft)")+'">'+D[i]+'</span>').join("")+'</div></div>'+
+    '<div style="display:flex;gap:6px;margin-top:8px">'+dotsHtml+'</div></div>'+
     '<div class="card"><h3>Tu avatar</h3><div id="avatar">'+avatarBlock()+'</div>'+
     '<p class="note">Es una ilustración que se ajusta a las medidas que registras (se interpola día por día entre registros); no es un escaneo ni una predicción. Mídete 1 vez por semana, mismo momento del día.</p></div>'+
     '<div class="card"><b>Medidas de hoy (cm)</b><p>'+num("m_waist",last.waist,"cintura")+' '+num("m_hip",last.hip,"cadera")+' '+num("m_thigh",last.thigh,"muslo")+'</p><button class="main" data-f="meas">Guardar medidas</button>'+
     '<p style="margin-top:14px"><b>Meta (opcional)</b></p><p>'+num("g_waist",g.waist,"cintura")+' '+num("g_hip",g.hip,"cadera")+' '+num("g_thigh",g.thigh,"muslo")+'</p><button class="alt" data-f="goal">Guardar meta</button></div>'+
-    '<div class="card"><b>Zonas trabajadas (7 días)</b>'+bodySVG(new Set(),h)+'<p class="note">Más verde = más sesiones. '+(Object.keys(h).map(z=>z+" ×"+h[z]).join(" · ")||"Aún sin sesiones esta semana.")+'</p></div>'+
-    '<h2>Sesiones</h2><div class="card">'+(st.log.slice(-6).reverse().map((s,i)=>{const idx=st.log.length-1-i;return '<div class="row"><div style="flex:1"><b>'+esc(s.title)+'</b><br><span class="note">'+new Date(s.start).toLocaleDateString("es-MX",{day:"numeric",month:"short"})+' · '+Math.round((s.end-s.start)/60000)+' min'+(s.hr?' · ♥ '+s.hr.avg+' prom / '+s.hr.max+' máx (reloj)':"")+'</span></div>'+(s.hr?"":'<button class="alt" data-f="hr" data-i="'+idx+'">♥ Reloj</button>')+'</div>'}).join("")||'<span class="note">Aún no hay sesiones.</span>')+
+    '<div class="card"><b>Zonas trabajadas (7 días)</b>'+bodySVG(new Set(),h)+'<p class="note">Más verde = más sesiones. '+(Object.keys(h).map(function(z){return z+" ×"+h[z];}).join(" · ")||"Aún sin sesiones esta semana.")+'</p></div>'+
+    '<h2>Sesiones</h2><div class="card">'+logList+
     '<p class="note">Galaxy Watch 7: las pulsaciones llegan a Health Connect desde Samsung Health con unos minutos de retraso; si sale vacío, abre Samsung Health, sincroniza y reintenta.</p></div>';
 }
 
 /* ===== Ajustes extra: huella y recordatorios ===== */
 function setExtra(){
-  const D=[["L",1],["M",2],["X",3],["J",4],["V",5],["S",6],["D",0]],n=st.notif;
-  return '<div class="card"><b>Bloqueo con huella</b><p class="note">'+(st.lock?"Activo":"Desactivado")+'. Pide huella (o PIN) al abrir la app y tras 30 s en segundo plano.</p><button class="alt" data-f="lock">'+(st.lock?"Desactivar":"Activar")+'</button></div>'+
+  var s=getSt(),D=[["L",1],["M",2],["X",3],["J",4],["V",5],["S",6],["D",0]],n=s.notif||{w:{on:false,t:"18:00",d:[1,3,5]},f:{on:false,t:"14:00"}};
+  var dChips=D.map(function(pair){
+    var l=pair[0],v=pair[1];
+    return '<button class="chip '+(n.w.d.includes(v)?"on":"")+'" data-f="wd" data-v="'+v+'">'+l+'</button>';
+  }).join("");
+  return '<div class="card"><b>Bloqueo con huella</b><p class="note">'+(s.lock?"Activo":"Desactivado")+'. Pide huella (o PIN) al abrir la app y tras 30 s en segundo plano.</p><button class="alt" data-f="lock">'+(s.lock?"Desactivar":"Activar")+'</button></div>'+
     '<div class="card"><b>Recordatorios</b><p><label><input type="checkbox" id="nw_on" '+(n.w.on?"checked":"")+'> Entrenar</label> <input type="time" id="nw_t" value="'+n.w.t+'"></p>'+
-    '<div class="chips">'+D.map(([l,v])=>'<button class="chip '+(n.w.d.includes(v)?"on":"")+'" data-f="wd" data-v="'+v+'">'+l+'</button>').join("")+'</div>'+
+    '<div class="chips">'+dChips+'</div>'+
     '<p><label><input type="checkbox" id="nf_on" '+(n.f.on?"checked":"")+'> Registrar comida</label> <input type="time" id="nf_t" value="'+n.f.t+'"></p>'+
     '<button class="main" data-f="notif">Guardar recordatorios</button></div>';
 }
 async function scheduleAll(){
-  const LN=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.LocalNotifications;
+  var LN=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.LocalNotifications;
   if(!LN)return toast("Los recordatorios solo funcionan en el APK");
   try{
-    const p=await LN.requestPermissions();if(p.display!=="granted")return toast("Permite las notificaciones en Android");
-    await LN.cancel({notifications:[1,2,3,4,5,6,7,20].map(id=>({id}))});const N=[],n=st.notif;
-    if(n.w.on){const[h,m]=n.w.t.split(":").map(Number);n.w.d.forEach(d=>N.push({id:d+1,title:"Hora de entrenar 💪",body:"Tu sesión de hoy te espera. ¡Cuida tu racha!",schedule:{on:{weekday:d+1,hour:h,minute:m},allowWhileIdle:true}}))}
-    if(n.f.on){const[h,m]=n.f.t.split(":").map(Number);N.push({id:20,title:"Registra tu comida 🍽️",body:"Sube una foto y calcula tus calorías.",schedule:{on:{hour:h,minute:m},allowWhileIdle:true}})}
-    if(N.length)await LN.schedule({notifications:N});toast("Recordatorios guardados");
-  }catch(e){toast("No se pudo programar: "+e.message)}
+    var p=await LN.requestPermissions();if(p.display!=="granted")return toast("Permite las notificaciones en Android");
+    await LN.cancel({notifications:[1,2,3,4,5,6,7,20].map(function(id){return{id:id};})});
+    var N=[],n=getSt().notif;
+    if(n.w.on){
+      var hm=n.w.t.split(":").map(Number);
+      n.w.d.forEach(function(d){N.push({id:d+1,title:"Hora de entrenar 💪",body:"Tu sesión de hoy te espera. ¡Cuida tu racha!",schedule:{on:{weekday:d+1,hour:hm[0],minute:hm[1]},allowWhileIdle:true}});});
+    }
+    if(n.f.on){
+      var hm2=n.f.t.split(":").map(Number);
+      N.push({id:20,title:"Registra tu comida 🍽️",body:"Sube una foto y calcula tus calorías.",schedule:{on:{hour:hm2[0],minute:hm2[1]},allowWhileIdle:true}});
+    }
+    if(N.length)await LN.schedule({notifications:N});
+    toast("Recordatorios guardados");
+  }catch(e){toast("No se pudo programar: "+e.message);}
 }
 
 /* ===== Candado ===== */
-let lockedAt=0;
+var lockedAt=0;
 function showLock(){
-  const hb=HB();if(!st.lock||!hb)return;
-  let o=document.getElementById("lock");
+  var s=getSt(),hb=getHB();
+  if(!s.lock||!hb)return;
+  var o=document.getElementById("lock");
   if(!o){
     o=document.createElement("div");o.id="lock";
     o.style.cssText="position:fixed;inset:0;z-index:99;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px";
     o.innerHTML='<h1>Trainer</h1><button class="main" style="width:240px" id="unlock">Desbloquear</button><span class="note" id="lmsg"></span>';
-    document.body.appendChild(o);o.querySelector("#unlock").onclick=tryUnlock;
+    document.body.appendChild(o);
+    o.querySelector("#unlock").onclick=tryUnlock;
   }
   o.style.display="flex";tryUnlock();
 }
-async function tryUnlock(){try{await HB().authenticate();document.getElementById("lock").style.display="none"}catch(e){document.getElementById("lmsg").textContent="No se pudo verificar. Toca para reintentar."}}
-document.addEventListener("visibilitychange",()=>{if(document.hidden)lockedAt=Date.now();else if(st.lock&&Date.now()-lockedAt>30000)showLock()});
+async function tryUnlock(){
+  try{
+    await getHB().authenticate();
+    document.getElementById("lock").style.display="none";
+  }catch(e){
+    document.getElementById("lmsg").textContent="No se pudo verificar. Toca para reintentar.";
+  }
+}
+document.addEventListener("visibilitychange",function(){
+  if(document.hidden)lockedAt=Date.now();
+  else if(getSt().lock&&Date.now()-lockedAt>30000)showLock();
+});
 
 /* ===== Hooks ===== */
 function afterRender(){
   startAnims();
-  const d=document.getElementById("scrub");
-  if(d)d.oninput=()=>{st.scrub=+d.value;document.getElementById("avatar").innerHTML=avatarBlock();const n=document.getElementById("scrub");n.oninput=d.oninput;n.focus()};
+  var d=document.getElementById("scrub");
+  if(d)d.oninput=function(){
+    getSt().scrub=+d.value;
+    document.getElementById("avatar").innerHTML=avatarBlock();
+    var n=document.getElementById("scrub");
+    n.oninput=d.oninput;n.focus();
+  };
 }
-document.addEventListener("click",async e=>{
-  const t=e.target.closest("button");if(!t)return;
-  if(t.dataset.ex!==undefined){const k=t.dataset.ex;st.openEx=st.openEx===k?null:k;render();return}
-  const f=t.dataset.f;if(!f)return;const v=id=>+document.getElementById(id).value;
-  if(f==="meas"){const m={t:Date.now(),waist:v("m_waist"),hip:v("m_hip"),thigh:v("m_thigh")};if(!m.waist||!m.hip||!m.thigh)return toast("Llena cintura, cadera y muslo");st.meas.push(m);st.scrub=null;toast("Medidas guardadas");render()}
-  else if(f==="goal"){const g={waist:v("g_waist"),hip:v("g_hip"),thigh:v("g_thigh")};if(!g.waist||!g.hip||!g.thigh)return toast("Llena las 3 medidas de meta");st.goal=g;toast("Meta guardada");render()}
-  else if(f==="hr"){const h=HB(),s=st.log[+t.dataset.i];if(!h||!st.hc.granted)return toast("Conecta Health Connect en Ajustes");
-    try{const r=await h.readHeartRate({start:s.start,end:s.end});if(!r.count)return toast("Aún no hay pulsaciones del reloj. Sincroniza Samsung Health y reintenta");s.hr={avg:Math.round(r.avg),max:r.max};render()}catch(x){toast("No se pudo leer: "+x.message)}}
-  else if(f==="lock"){const h=HB();if(!h)return toast("Solo funciona en el APK");if(st.lock){st.lock=false;render();return}try{await h.authenticate();st.lock=true;toast("Bloqueo activado")}catch(x){toast("Configura una huella o PIN en Android primero")}render()}
-  else if(f==="wd"){const d=+t.dataset.v,a=st.notif.w.d;st.notif.w.d=a.includes(d)?a.filter(x=>x!==d):a.concat(d);render()}
-  else if(f==="notif"){st.notif.w.on=document.getElementById("nw_on").checked;st.notif.w.t=document.getElementById("nw_t").value||"18:00";st.notif.f.on=document.getElementById("nf_on").checked;st.notif.f.t=document.getElementById("nf_t").value||"14:00";save();scheduleAll()}
+document.addEventListener("click",async function(e){
+  var t=e.target.closest("button");if(!t)return;
+  var s=getSt();
+  if(t.dataset.ex!==undefined){var k=t.dataset.ex;s.openEx=s.openEx===k?null:k;render();return;}
+  var f=t.dataset.f;if(!f)return;
+  function v(id){return +document.getElementById(id).value;}
+  if(f==="meas"){
+    var m={t:Date.now(),waist:v("m_waist"),hip:v("m_hip"),thigh:v("m_thigh")};
+    if(!m.waist||!m.hip||!m.thigh)return toast("Llena cintura, cadera y muslo");
+    s.meas.push(m);s.scrub=null;toast("Medidas guardadas");render();
+  }else if(f==="goal"){
+    var g={waist:v("g_waist"),hip:v("g_hip"),thigh:v("g_thigh")};
+    if(!g.waist||!g.hip||!g.thigh)return toast("Llena las 3 medidas de meta");
+    s.goal=g;toast("Meta guardada");render();
+  }else if(f==="hr"){
+    var h=getHB(),item=s.log[+t.dataset.i];
+    if(!h||!s.hc.granted)return toast("Conecta Health Connect en Ajustes");
+    try{
+      var r=await h.readHeartRate({start:item.start,end:item.end});
+      if(!r.count)return toast("Aún no hay pulsaciones del reloj. Sincroniza Samsung Health y reintenta");
+      item.hr={avg:Math.round(r.avg),max:r.max};render();
+    }catch(x){toast("No se pudo leer: "+x.message);}
+  }else if(f==="lock"){
+    var h2=getHB();if(!h2)return toast("Solo funciona en el APK");
+    if(s.lock){s.lock=false;render();return;}
+    try{await h2.authenticate();s.lock=true;toast("Bloqueo activado");}catch(x){toast("Configura una huella o PIN en Android primero");}
+    render();
+  }else if(f==="wd"){
+    var d=+t.dataset.v,a=s.notif.w.d;
+    s.notif.w.d=a.includes(d)?a.filter(function(x){return x!==d;}):a.concat(d);
+    render();
+  }else if(f==="notif"){
+    s.notif.w.on=document.getElementById("nw_on").checked;
+    s.notif.w.t=document.getElementById("nw_t").value||"18:00";
+    s.notif.f.on=document.getElementById("nf_on").checked;
+    s.notif.f.t=document.getElementById("nf_t").value||"14:00";
+    save();scheduleAll();
+  }
 });
-window.addEventListener("load",()=>setTimeout(showLock,50));
+window.addEventListener("load",function(){setTimeout(showLock,50);});
