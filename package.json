@@ -1,0 +1,1 @@
+{"name":"entreno-lucia","version":"1.0.0","private":true,"dependencies":{"@capacitor/android":"8.6.3","@capacitor/core":"8.6.3","@capacitor/local-notifications":"^8.0.0"},"devDependencies":{"@capacitor/cli":"8.6.3"}}
