@@ -94,11 +94,15 @@ img.prev{max-width:100%;border-radius:12px;margin-top:8px}
 <script>
 window.onerror=function(msg,src,line){
   var a=document.getElementById("app");
-  if(a)a.innerHTML='<div class="card"><b>Error de carga:</b><p class="note">'+msg+' (línea '+line+')</p></div>';
+  if(a)a.innerHTML='<div class="card"><b>Error de carga:</b><p class="note">'+msg+' ('+(src||"html")+' línea '+line+')</p></div>';
 };
 </script>
 <script src="features.js"></script>
 <script>
+var HB = window.HB = function(){
+  return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.HealthBridge;
+};
+
 /* ===== DATOS ===== */
 const WARM=[
   ["Círculos de cadera","10 por lado, grandes y lentos"],
@@ -330,6 +334,13 @@ let st=Object.assign({
   updatedAt:0
 },rawSaved);
 
+st.sess=Object.assign({checks:{},sets:{},start:null},st.sess||{});
+st.cloud=Object.assign({apiKey:"",projectId:"",email:"",uid:"",idToken:"",refreshToken:"",lastSync:0},st.cloud||{});
+st.hc=Object.assign({available:false,granted:false},st.hc||{});
+if(!Array.isArray(st.food))st.food=[];
+if(!Array.isArray(st.log))st.log=[];
+if(!Array.isArray(st.meas))st.meas=[];
+
 let draft={img:null,text:"",res:null,busy:false};
 let syncTimer=null;
 
@@ -341,7 +352,6 @@ function save(skipCloud){
     syncTimer=setTimeout(()=>cloudPush(true),1500);
   }
 }
-const HB=()=>window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.HealthBridge;
 const toast=m=>{const t=$("#toast");if(!t)return;t.textContent=m;t.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display="none",3200)};
 const today=()=>new Date().toDateString();
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&","<":"<",">":">",'"':"""}[c]));
@@ -385,7 +395,7 @@ function mergeState(remote){
     if(typeof remote.moonDay==="number") st.moonDay=remote.moonDay;
     if(remote.goal) st.goal=remote.goal;
     if(remote.notif) st.notif=remote.notif;
-    if(remote.sess) st.sess=remote.sess;
+    if(remote.sess) st.sess=Object.assign({checks:{},sets:{},start:null},remote.sess);
     if(remote.apiKey) st.apiKey=remote.apiKey;
     if(remote.model && !/^claude-/i.test(remote.model)) st.model=remote.model;
     st.updatedAt=remote.updatedAt;
