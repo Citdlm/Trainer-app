@@ -99,7 +99,7 @@ img.prev{max-width:100%;border-radius:12px;margin-top:8px}
 </style>
 </head>
 <body>
-<main id="app"><div class="card">Cargando Trainer…</div></main>
+<main id="app"><div class="card">Cargando Trainer...</div></main>
 <div id="toast"></div>
 <nav>
   <button data-v="train">Entrenar</button>
@@ -110,7 +110,7 @@ img.prev{max-width:100%;border-radius:12px;margin-top:8px}
 <script>
 window.onerror=function(msg,src,line){
   var a=document.getElementById("app");
-  if(a)a.innerHTML='<div class="card"><b>Error de carga:</b><p class="note">'+msg+' ('+(src||"html")+' línea '+line+')</p></div>';
+  if(a)a.innerHTML='<div class="card"><b>Error de carga:</b><p class="note">'+msg+' ('+(src||"html")+' linea '+line+')</p></div>';
 };
 window.HB=function(){
   return window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.HealthBridge;
@@ -121,7 +121,6 @@ try{rawSaved=JSON.parse(localStorage.getItem(KEY)||"{}");}catch(e){rawSaved={};}
 if(rawSaved.model&&/^(claude-|gemini-2\.5-flash(-lite)?$)/i.test(rawSaved.model)){
   rawSaved.model="gemini-3.8-flash";
 }
-
 window.st=Object.assign({
   view:"train",
   phase:1,
@@ -143,7 +142,6 @@ window.st=Object.assign({
   cloud:{apiKey:"",projectId:"",email:"",uid:"",idToken:"",refreshToken:"",lastSync:0},
   updatedAt:0
 },rawSaved);
-
 var st=window.st;
 st.sess=Object.assign({checks:{},sets:{},start:null},st.sess||{});
 st.cloud=Object.assign({apiKey:"",projectId:"",email:"",uid:"",idToken:"",refreshToken:"",lastSync:0},st.cloud||{});
@@ -154,7 +152,6 @@ if(!Array.isArray(st.meas))st.meas=[];
 </script>
 <script src="features.js"></script>
 <script>
-/* ===== CATEGORÍAS DE COMIDA (SAMSUNG HEALTH) ===== */
 var MEAL_CATS=[
   {id:"desayuno",name:"Desayuno",ico:"🌅",hcType:1},
   {id:"almuerzo",name:"Almuerzo",ico:"☀️",hcType:2},
@@ -163,7 +160,6 @@ var MEAL_CATS=[
   {id:"boc_tarde",name:"Bocadillo/tarde",ico:"⛅",hcType:4},
   {id:"boc_noche",name:"Bocadillo/noche",ico:"🌒",hcType:4}
 ];
-
 function defaultMealCat(){
   var h=new Date().getHours();
   if(h<11)return "desayuno";
@@ -173,12 +169,9 @@ function defaultMealCat(){
   if(h<22)return "cena";
   return "boc_noche";
 }
-
 function getMealCatObj(id){
   return MEAL_CATS.find(function(c){return c.id===id;})||MEAL_CATS[0];
 }
-
-/* ===== DATOS ===== */
 var WARM=[
   ["Círculos de cadera","10 por lado, grandes y lentos"],
   ["Gato-vaca","10 repeticiones, coordina con la respiración"],
@@ -315,8 +308,6 @@ var PHASES=[
     ]
   }
 ];
-
-/* ===== MOON CYCLE (5 DÍAS DE ALIVIO MENSTRUAL) ===== */
 var MOON_DAYS=[
   {
     n:"Día 1 · Cólicos",
@@ -379,11 +370,9 @@ var MOON_DAYS=[
     ]
   }
 ];
-
 function $(s){return document.querySelector(s);}
 var draft={cat:defaultMealCat(),img:null,text:"",res:null,busy:false};
 var syncTimer=null;
-
 function save(skipCloud){
   st.updatedAt=Date.now();
   try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}
@@ -401,17 +390,14 @@ function toast(m){
 function today(){return new Date().toDateString();}
 function esc(s){
   return String(s==null?"":s).replace(/[&<>"]/g,function(c){
-    return({"&":"&","<":"<",">":">",'"':"""}[c]);
-  });
+    return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]);});
 }
-
-/* ===== SINCRONIZACIÓN EN LA NUBE (FIREBASE REST) ===== */
 async function refreshCloudToken(){
   var c=st.cloud;
   if(!c.apiKey||!c.refreshToken)return false;
-  var tokUrl="https://securetoken.googleapis.com/v1/token?key="+encodeURIComponent(c.apiKey);
+  var u="https://securetoken.googleapis.com/v1/token?key="+encodeURIComponent(c.apiKey);
   try{
-    var r=await fetch(tokUrl,{
+    var r=await fetch(u,{
       method:"POST",
       headers:{"content-type":"application/x-www-form-urlencoded"},
       body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(c.refreshToken)
@@ -425,7 +411,6 @@ async function refreshCloudToken(){
     return true;
   }catch(e){return false;}
 }
-
 function mergeState(remote){
   if(!remote||typeof remote!=="object")return;
   function mergeBy(localArr,remArr,key){
@@ -437,7 +422,6 @@ function mergeState(remote){
   st.log=mergeBy(st.log,remote.log,"start");
   st.food=mergeBy(st.food,remote.food,"time");
   st.meas=mergeBy(st.meas,remote.meas,"t");
-
   if((remote.updatedAt||0)>(st.updatedAt||0)){
     if(remote.phase)st.phase=remote.phase;
     if(typeof remote.day==="number")st.day=remote.day;
@@ -455,14 +439,12 @@ function mergeState(remote){
     st.apiKey=remote.apiKey;
   }
 }
-
 function fsDocUrl(c){
   return "https://firestore.googleapis.com/v1/projects/"+
     encodeURIComponent(c.projectId)+
     "/databases/(default)/documents/users/"+
     encodeURIComponent(c.uid)+"/appData/main";
 }
-
 async function cloudPush(silent){
   var c=st.cloud;
   if(!c.apiKey||!c.projectId||!c.uid||!c.idToken)return;
@@ -488,12 +470,11 @@ async function cloudPush(silent){
     }
     c.lastSync=Date.now();
     localStorage.setItem(KEY,JSON.stringify(st));
-    if(!silent){toast("Sincronizado con la nube ✓");render();}
+    if(!silent){toast("Sincronizado con la nube");render();}
   }catch(e){
     if(!silent)toast("Error al sincronizar: "+e.message);
   }
 }
-
 async function cloudPull(silent){
   var c=st.cloud;
   if(!c.apiKey||!c.projectId||!c.uid||!c.idToken)return;
@@ -515,24 +496,23 @@ async function cloudPull(silent){
       localStorage.setItem(KEY,JSON.stringify(st));
       await cloudPush(true);
       render();
-      if(!silent)toast("Datos actualizados desde la nube ✓");
+      if(!silent)toast("Datos actualizados desde la nube");
     }
   }catch(e){
     if(!silent)toast("No se pudo descargar: "+e.message);
   }
 }
-
 async function cloudAuth(mode){
   var c=st.cloud;
   var elE=$("#c_email"),elP=$("#c_pass");
   var email=(elE?elE.value:"").trim();
   var pass=(elP?elP.value:"").trim();
   if(!c.apiKey||!c.projectId)return toast("Primero pega tu Firebase API Key y Project ID");
-  if(!email||pass.length<6)return toast("Escribe un correo válido y contraseña (mín. 6 caracteres)");
+  if(!email||pass.length<6)return toast("Escribe un correo valido y contraseña (min. 6 caracteres)");
   var ep=mode==="signup"?"accounts:signUp":"accounts:signInWithPassword";
-  var authUrl="https://identitytoolkit.googleapis.com/v1/"+ep+"?key="+encodeURIComponent(c.apiKey);
+  var au="https://identitytoolkit.googleapis.com/v1/"+ep+"?key="+encodeURIComponent(c.apiKey);
   try{
-    var r=await fetch(authUrl,{
+    var r=await fetch(au,{
       method:"POST",
       headers:{"content-type":"application/json"},
       body:JSON.stringify({email:email,password:pass,returnSecureToken:true})
@@ -551,8 +531,6 @@ async function cloudAuth(mode){
     toast("Error de cuenta: "+e.message);
   }
 }
-
-/* ===== VISTAS ===== */
 function render(){
   try{
     document.querySelectorAll("nav button").forEach(function(b){
@@ -570,7 +548,6 @@ function render(){
     $("#app").innerHTML='<div class="card"><b>Error al mostrar vista:</b><p class="note">'+esc(err.message)+'</p></div>';
   }
 }
-
 function renderExList(arr,prefix,isMoon){
   return arr.map(function(e,i){
     var key=prefix+i;
@@ -590,7 +567,6 @@ function renderExList(arr,prefix,isMoon){
     '</div></div>';
   }).join("");
 }
-
 function renderPrepList(arr,sec){
   return arr.map(function(a,i){
     var key=sec+i;
@@ -608,13 +584,11 @@ function renderPrepList(arr,sec){
     '</div>';
   }).join("");
 }
-
 function activeElapsedText(){
   if(!st.sess.start)return "";
   var mins=Math.max(1,Math.round((Date.now()-st.sess.start)/60000));
   return '<span class="sync-pill" id="live_timer">⏱️ '+mins+' min</span>';
 }
-
 function vTrain(){
   var syncBadge=(st.cloud&&st.cloud.uid)?'<span class="sync-pill">☁️ '+esc(st.cloud.email)+'</span>':"";
   var timerBadge=activeElapsedText();
@@ -626,7 +600,6 @@ function vTrain(){
       '<button class="moon-btn '+(st.moonMode?"on":"")+'" id="toggle_moon">🌙 Moon Cycle'+(st.moonMode?" · Activo":"")+'</button>'+
     '</div>'+
   '</div>';
-
   if(st.moonMode){
     var md=MOON_DAYS[st.moonDay]||MOON_DAYS[0];
     var mChips=MOON_DAYS.map(function(x,i){
@@ -647,7 +620,6 @@ function vTrain(){
       '<button class="main moon-main" id="finish">Terminar y guardar sesión Moon Cycle</button>'+
       '<p class="note">Al terminar sincroniza pulsaciones y duración de tu Galaxy Watch 7. Sesiones guardadas: '+st.log.length+'</p>';
   }
-
   var p=PHASES.find(function(x){return x.id===st.phase;})||PHASES[0];
   var d=p.days[st.day]||p.days[0];
   var pChips=PHASES.map(function(x){
@@ -666,7 +638,6 @@ function vTrain(){
     '<button class="main" id="finish">Terminar y guardar sesión</button>'+
     '<p class="note">Se guarda en tu historial y sincroniza pulsaciones y duración con Galaxy Watch 7 / Samsung Health. Sesiones guardadas: '+st.log.length+'</p>';
 }
-
 function dayTotals(){
   var t=today();
   var it=st.food.filter(function(f){return new Date(f.time).toDateString()===t;});
@@ -683,11 +654,9 @@ function dayTotals(){
     p:it.reduce(function(a,f){return a+(f.protein||0);},0)
   };
 }
-
 function vFood(){
   var T=dayTotals(),r=draft.res;
   var selCat=getMealCatObj(draft.cat);
-
   var catRowsHtml=MEAL_CATS.map(function(c){
     var active=(c.id===selCat.id);
     var catKcal=Math.round(T.byCat[c.id]||0);
@@ -699,7 +668,6 @@ function vFood(){
       '<span class="meal-plus">+</span>'+
     '</div>';
   }).join("");
-
   var resHtml="";
   if(r){
     resHtml='<div class="card"><h3>'+esc(r.name)+'</h3>'+
@@ -709,12 +677,10 @@ function vFood(){
       '<p class="note">'+esc(r.notes||"")+'</p>'+
       '<button class="main" id="savefood">Guardar en '+esc(selCat.name)+'</button></div>';
   }
-
   var listHtml=T.it.length?T.it.map(function(f){
     var cObj=getMealCatObj(f.mealCat);
     return '<div class="row"><div style="flex:1"><b>'+esc(f.name)+'</b> <span class="tag">'+cObj.ico+' '+esc(cObj.name)+'</span><br><span class="note">'+new Date(f.time).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"})+'</span></div><b>'+Math.round(f.kcal)+' kcal</b></div>';
   }).join(""):'<span class="note">Aún no registras nada hoy.</span>';
-
   return '<h1>Comida</h1>'+
     '<div class="card"><div class="big">'+Math.round(T.kcal)+' kcal</div><span class="note">hoy · '+Math.round(T.p)+' g de proteína · '+T.it.length+' registros</span></div>'+
     '<div class="card"><b>Registrar comida · Elige categoría</b>'+
@@ -724,11 +690,10 @@ function vFood(){
     '<p><input type="file" id="photo" accept="image/*"></p>'+
     (draft.img?'<img class="prev" src="'+draft.img.url+'">':"")+
     '<p><textarea id="ftxt" rows="3" placeholder="Ej: 2 tacos de pastor con piña, agua de jamaica">'+esc(draft.text)+'</textarea></p>'+
-    '<button class="main" id="estimate" '+(draft.busy?"disabled":"")+'>'+(draft.busy?"Calculando con Gemini…":"Estimar calorías con IA")+'</button></div>'+
+    '<button class="main" id="estimate" '+(draft.busy?"disabled":"")+'>'+(draft.busy?"Calculando con Gemini...":"Estimar calorías con IA")+'</button></div>'+
     resHtml+
     '<h2>Hoy</h2><div class="card">'+listHtml+'</div>';
 }
-
 function vSet(){
   var c=st.cloud||{};
   var extra=(typeof setExtra==="function")?setExtra():"";
@@ -750,20 +715,19 @@ function vSet(){
       '</div>'+
       '<details style="margin-top:10px">'+
         '<summary class="note" style="cursor:pointer">Configuración de Firebase (opcional)</summary>'+
-        '<p><input type="text" id="fb_key" placeholder="Firebase Web API Key (AIza…)" value="'+esc(c.apiKey)+'"></p>'+
+        '<p><input type="text" id="fb_key" placeholder="Firebase Web API Key (AIza...)" value="'+esc(c.apiKey)+'"></p>'+
         '<p><input type="text" id="fb_proj" placeholder="Firebase Project ID" value="'+esc(c.projectId)+'"></p>'+
         '<button class="alt" id="paste_cfg">Pegar código de configuración</button>'+
       '</details>';
   }
-
   return '<h1>Ajustes</h1>'+
     '<div class="card"><b>Samsung Health y Galaxy Watch 7 (Health Connect)</b>'+
-    '<p class="note">Estado: '+(st.hc.available?(st.hc.granted?"conectado ✓":"disponible, falta permiso"):"no disponible (¿estás en el APK?)")+'</p>'+
+    '<p class="note">Estado: '+(st.hc.available?(st.hc.granted?"conectado":"disponible, falta permiso"):"no disponible (¿estás en el APK?)")+'</p>'+
     '<button class="alt" id="hcc">Conectar y dar permisos</button>'+
     '<p class="note">En Samsung Health: Ajustes › Health Connect › Permisos de aplicaciones › Trainer, activa <b>Nutrición</b>, <b>Ejercicio (leer y escribir)</b> y <b>Frecuencia cardíaca (leer)</b>.</p></div>'+
     '<div class="card"><b>API de IA (Google AI Studio · Gemini)</b>'+
-    '<p class="note">Obtén tu clave gratis en <b>aistudio.google.com</b> (empieza con <code>AIza…</code>).</p>'+
-    '<p><input type="password" id="key" placeholder="AIzaSy…" value="'+esc(st.apiKey)+'"></p>'+
+    '<p class="note">Obtén tu clave gratis en <b>aistudio.google.com</b> (empieza con <code>AIza...</code>).</p>'+
+    '<p><input type="password" id="key" placeholder="AIzaSy..." value="'+esc(st.apiKey)+'"></p>'+
     '<p><input type="text" id="model" value="'+esc(st.model)+'"></p></div>'+
     '<div class="card"><b>☁️ Respaldo en la nube (Cuenta)</b>'+
     '<p class="note">Opcional: respalda tus rutinas, comidas y medidas en tu cuenta.</p>'+
@@ -771,8 +735,6 @@ function vSet(){
     extra+
     '<div class="card"><b>Datos</b><p><button class="alt" id="exp">Copiar historial (JSON)</button></p></div>';
 }
-
-/* ===== LÓGICA ===== */
 async function hcStatus(){var h=HB();if(!h)return;try{st.hc=await h.status();}catch(e){}render();}
 function shrink(file){
   return new Promise(function(ok,no){
@@ -787,7 +749,6 @@ function shrink(file){
     im.onerror=no;im.src=u;
   });
 }
-
 async function callGeminiModel(mdl,parts){
   var base="https://generativelanguage.googleapis.com/v1beta/models/";
   var url=base+encodeURIComponent(mdl)+":generateContent?key="+encodeURIComponent(st.apiKey);
@@ -806,7 +767,6 @@ async function callGeminiModel(mdl,parts){
   var t=raw.replace(/```json|```/g,"").trim();
   return JSON.parse(t.slice(t.indexOf("{"),t.lastIndexOf("}")+1));
 }
-
 async function estimate(){
   if(!st.apiKey)return toast("Pon tu API key de Google AI Studio en Ajustes");
   if(!draft.img&&!draft.text.trim())return toast("Agrega foto o texto");
@@ -837,7 +797,6 @@ async function estimate(){
   if(lastErr)toast("Error IA: "+lastErr.message);
   draft.busy=false;render();
 }
-
 async function saveFood(){
   var r=draft.res,kcal=+$("#rk").value||r.kcal;
   var catObj=getMealCatObj(draft.cat);
@@ -866,7 +825,6 @@ async function saveFood(){
   draft={cat:defaultMealCat(),img:null,text:"",res:null,busy:false};
   toast(msg);render();
 }
-
 async function finish(){
   if(!st.sess.start)return toast("Marca algo antes de terminar");
   var s,msg="Sesión guardada";
@@ -884,7 +842,6 @@ async function finish(){
     s={title:p.name+" · "+d.n,start:st.sess.start,end:endNow,durationMin:appMins,muscles:Array.from(new Set(dMus))};
     if(st.day<p.days.length-1)st.day++;else st.day=0;
   }
-
   var h=HB();
   if(h&&st.hc.granted){
     try{
@@ -902,7 +859,7 @@ async function finish(){
     }catch(e){}
     try{
       await h.writeWorkout(s);
-      msg+=" · Samsung Health ✓";
+      msg+=" · Samsung Health";
     }catch(e){
       msg+=" (no se pudo enviar a Health Connect)";
     }
@@ -911,7 +868,6 @@ async function finish(){
   st.sess={checks:{},sets:{},start:null};
   toast(msg);render();
 }
-
 document.addEventListener("click",async function(e){
   var mRow=e.target.closest("[data-mcat]");
   if(mRow){
@@ -936,7 +892,7 @@ document.addEventListener("click",async function(e){
   else if(t.id==="sync_now")cloudPull(false);
   else if(t.id==="logout_cloud"){st.cloud={apiKey:st.cloud.apiKey,projectId:st.cloud.projectId,email:"",uid:"",idToken:"",refreshToken:"",lastSync:0};save(true);render();toast("Sesión cerrada");}
   else if(t.id==="copy_cfg"){try{await navigator.clipboard.writeText(JSON.stringify({apiKey:st.cloud.apiKey,projectId:st.cloud.projectId,email:st.cloud.email}));toast("Código copiado");}catch(x){toast("No se pudo copiar");}}
-  else if(t.id==="paste_cfg"){try{var txt=await navigator.clipboard.readText();var o=JSON.parse(txt);if(o.apiKey&&o.projectId){st.cloud.apiKey=o.apiKey;st.cloud.projectId=o.projectId;if(o.email)st.cloud.email=o.email;save(true);render();toast("Configuración pegada ✓");}else toast("Código inválido");}catch(x){toast("Copia el código primero");}}
+  else if(t.id==="paste_cfg"){try{var txt=await navigator.clipboard.readText();var o=JSON.parse(txt);if(o.apiKey&&o.projectId){st.cloud.apiKey=o.apiKey;st.cloud.projectId=o.projectId;if(o.email)st.cloud.email=o.email;save(true);render();toast("Configuración pegada");}else toast("Código inválido");}catch(x){toast("Copia el código primero");}}
   else if(t.id==="hcc"){var h=HB();if(!h)return toast("Solo funciona dentro del APK");try{st.hc=await h.requestAccess();}catch(x){toast("Permiso cancelado");}render();}
   else if(t.id==="exp"){try{await navigator.clipboard.writeText(JSON.stringify({log:st.log,food:st.food,meas:st.meas}));toast("Copiado");}catch(x){toast("No se pudo copiar");}}
 });
