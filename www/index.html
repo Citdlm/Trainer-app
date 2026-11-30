@@ -29,6 +29,12 @@ h1,h2,h3{font-family:Georgia,serif;margin:.2em 0}
 h1{font-size:1.5rem}
 h2{font-size:1.15rem;margin-top:1.2em}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.icon-btn{
+  border:1px solid var(--line);background:var(--bg);color:var(--ink);
+  width:34px;height:34px;border-radius:10px;font-size:1rem;
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;
+}
 .moon-btn{
   border:1.5px solid var(--sakuraD);background:var(--card);color:var(--ink);
   padding:8px 14px;border-radius:99px;font:inherit;font-weight:700;
@@ -63,6 +69,7 @@ textarea,input[type=text],input[type=password],input[type=email],input[type=numb
   width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);
   background:var(--bg);color:var(--ink);font:inherit;
 }
+input:disabled{opacity:.72;background:var(--card);color:var(--soft);cursor:not-allowed}
 nav{
   position:fixed;left:0;right:0;bottom:0;display:flex;
   background:var(--card);border-top:1px solid var(--line);
@@ -99,7 +106,7 @@ img.prev{max-width:100%;border-radius:12px;margin-top:8px}
 </style>
 </head>
 <body>
-<main id="app"><div class="card">Cargando Trainer...</div></main>
+<main id="app"><div class="card">Cargando Trainer…</div></main>
 <div id="toast"></div>
 <nav>
   <button data-v="train">Entrenar</button>
@@ -108,19 +115,25 @@ img.prev{max-width:100%;border-radius:12px;margin-top:8px}
   <button data-v="set">Ajustes</button>
 </nav>
 <script>
+window.CFG={key:"AQ.Ab8RN6KUJuCeNg0kMglbOtALXfisijp5ceApMHBGZhegH1FLMw",proj:"trainer-e8952"};
+
 window.onerror=function(msg,src,line){
   var a=document.getElementById("app");
-  if(a)a.innerHTML='<div class="card"><b>Error de carga:</b><p class="note">'+msg+' ('+(src||"html")+' linea '+line+')</p></div>';
+  if(a)a.innerHTML='<div class="card"><b>Error de carga:</b><p class="note">'+msg+' ('+(src||"html")+' línea '+line+')</p></div>';
 };
 window.HB=function(){
   return window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.HealthBridge;
 };
+function isOldModel(m){
+  if(!m)return true;
+  var s=String(m).trim().toLowerCase();
+  return s.indexOf("claude-")===0||s==="gemini-2.5-flash"||s==="gemini-2.5-flash-lite";
+}
 var KEY="entreno-lucia-v1";
 var rawSaved={};
 try{rawSaved=JSON.parse(localStorage.getItem(KEY)||"{}");}catch(e){rawSaved={};}
-if(rawSaved.model&&/^(claude-|gemini-2\.5-flash(-lite)?$)/i.test(rawSaved.model)){
-  rawSaved.model="gemini-3.8-flash";
-}
+if(rawSaved.model&&isOldModel(rawSaved.model))rawSaved.model="gemini-3.8-flash";
+
 window.st=Object.assign({
   view:"train",
   phase:1,
@@ -139,19 +152,24 @@ window.st=Object.assign({
   scrub:null,
   lock:false,
   notif:{w:{on:false,t:"18:00",d:[1,3,5]},f:{on:false,t:"14:00"}},
-  cloud:{apiKey:"",projectId:"",email:"",uid:"",idToken:"",refreshToken:"",lastSync:0},
+  cloud:{apiKey:window.CFG.key,projectId:window.CFG.proj,email:"",uid:"",idToken:"",refreshToken:"",lastSync:0},
   updatedAt:0
 },rawSaved);
+
 var st=window.st;
 st.sess=Object.assign({checks:{},sets:{},start:null},st.sess||{});
-st.cloud=Object.assign({apiKey:"",projectId:"",email:"",uid:"",idToken:"",refreshToken:"",lastSync:0},st.cloud||{});
+st.cloud=Object.assign({apiKey:window.CFG.key,projectId:window.CFG.proj,email:"",uid:"",idToken:"",refreshToken:"",lastSync:0},st.cloud||{});
+st.cloud.apiKey=window.CFG.key;
+st.cloud.projectId=window.CFG.proj;
 st.hc=Object.assign({available:false,granted:false},st.hc||{});
 if(!Array.isArray(st.food))st.food=[];
 if(!Array.isArray(st.log))st.log=[];
 if(!Array.isArray(st.meas))st.meas=[];
+var aiEditing=!st.apiKey;
 </script>
 <script src="features.js"></script>
 <script>
+/* ===== CATEGORÍAS DE COMIDA (SAMSUNG HEALTH) ===== */
 var MEAL_CATS=[
   {id:"desayuno",name:"Desayuno",ico:"🌅",hcType:1},
   {id:"almuerzo",name:"Almuerzo",ico:"☀️",hcType:2},
@@ -160,6 +178,7 @@ var MEAL_CATS=[
   {id:"boc_tarde",name:"Bocadillo/tarde",ico:"⛅",hcType:4},
   {id:"boc_noche",name:"Bocadillo/noche",ico:"🌒",hcType:4}
 ];
+
 function defaultMealCat(){
   var h=new Date().getHours();
   if(h<11)return "desayuno";
@@ -169,9 +188,12 @@ function defaultMealCat(){
   if(h<22)return "cena";
   return "boc_noche";
 }
+
 function getMealCatObj(id){
   return MEAL_CATS.find(function(c){return c.id===id;})||MEAL_CATS[0];
 }
+
+/* ===== DATOS ===== */
 var WARM=[
   ["Círculos de cadera","10 por lado, grandes y lentos"],
   ["Gato-vaca","10 repeticiones, coordina con la respiración"],
@@ -308,6 +330,8 @@ var PHASES=[
     ]
   }
 ];
+
+/* ===== MOON CYCLE (5 DÍAS DE ALIVIO MENSTRUAL) ===== */
 var MOON_DAYS=[
   {
     n:"Día 1 · Cólicos",
@@ -370,9 +394,11 @@ var MOON_DAYS=[
     ]
   }
 ];
+
 function $(s){return document.querySelector(s);}
 var draft={cat:defaultMealCat(),img:null,text:"",res:null,busy:false};
 var syncTimer=null;
+
 function save(skipCloud){
   st.updatedAt=Date.now();
   try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}
@@ -389,15 +415,18 @@ function toast(m){
 }
 function today(){return new Date().toDateString();}
 function esc(s){
-  return String(s==null?"":s).replace(/[&<>"]/g,function(c){
-    return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]);});
+  return String(s==null?"":s).replace(/[&<>\"]/g,function(c){
+    return({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]);
+  });
 }
+
+/* ===== SINCRONIZACIÓN EN LA NUBE (FIREBASE REST) ===== */
 async function refreshCloudToken(){
   var c=st.cloud;
-  if(!c.apiKey||!c.refreshToken)return false;
-  var u="https://securetoken.googleapis.com/v1/token?key="+encodeURIComponent(c.apiKey);
+  var ak=c.apiKey||window.CFG.key;
+  if(!ak||!c.refreshToken)return false;
   try{
-    var r=await fetch(u,{
+    var r=await fetch("https://securetoken.googleapis.com/v1/token?key="+encodeURIComponent(ak),{
       method:"POST",
       headers:{"content-type":"application/x-www-form-urlencoded"},
       body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(c.refreshToken)
@@ -411,6 +440,7 @@ async function refreshCloudToken(){
     return true;
   }catch(e){return false;}
 }
+
 function mergeState(remote){
   if(!remote||typeof remote!=="object")return;
   function mergeBy(localArr,remArr,key){
@@ -422,6 +452,7 @@ function mergeState(remote){
   st.log=mergeBy(st.log,remote.log,"start");
   st.food=mergeBy(st.food,remote.food,"time");
   st.meas=mergeBy(st.meas,remote.meas,"t");
+
   if((remote.updatedAt||0)>(st.updatedAt||0)){
     if(remote.phase)st.phase=remote.phase;
     if(typeof remote.day==="number")st.day=remote.day;
@@ -430,30 +461,26 @@ function mergeState(remote){
     if(remote.goal)st.goal=remote.goal;
     if(remote.notif)st.notif=remote.notif;
     if(remote.sess)st.sess=Object.assign({checks:{},sets:{},start:null},remote.sess);
-    if(remote.apiKey)st.apiKey=remote.apiKey;
-    if(remote.model&&!/^(claude-|gemini-2\.5-flash(-lite)?$)/i.test(remote.model)){
-      st.model=remote.model;
-    }
+    if(remote.apiKey){st.apiKey=remote.apiKey;aiEditing=false;}
+    if(remote.model&&!isOldModel(remote.model))st.model=remote.model;
     st.updatedAt=remote.updatedAt;
   }else if(!st.apiKey&&remote.apiKey){
     st.apiKey=remote.apiKey;
+    aiEditing=false;
   }
 }
-function fsDocUrl(c){
-  return "https://firestore.googleapis.com/v1/projects/"+
-    encodeURIComponent(c.projectId)+
-    "/databases/(default)/documents/users/"+
-    encodeURIComponent(c.uid)+"/appData/main";
-}
+
 async function cloudPush(silent){
   var c=st.cloud;
-  if(!c.apiKey||!c.projectId||!c.uid||!c.idToken)return;
+  var ak=c.apiKey||window.CFG.key;
+  var pid=c.projectId||window.CFG.proj;
+  if(!ak||!pid||!c.uid||!c.idToken)return;
   var payload={
     phase:st.phase,day:st.day,moonMode:st.moonMode,moonDay:st.moonDay,
     sess:st.sess,food:st.food,log:st.log,meas:st.meas,goal:st.goal,
     notif:st.notif,apiKey:st.apiKey,model:st.model,updatedAt:st.updatedAt||Date.now()
   };
-  var url=fsDocUrl(c);
+  var url="https://firestore.googleapis.com/v1/projects/"+encodeURIComponent(pid)+"/databases/(default)/documents/users/"+encodeURIComponent(c.uid)+"/appData/main";
   function send(){
     return fetch(url,{
       method:"PATCH",
@@ -470,15 +497,18 @@ async function cloudPush(silent){
     }
     c.lastSync=Date.now();
     localStorage.setItem(KEY,JSON.stringify(st));
-    if(!silent){toast("Sincronizado con la nube");render();}
+    if(!silent){toast("Sincronizado con la nube ✓");render();}
   }catch(e){
     if(!silent)toast("Error al sincronizar: "+e.message);
   }
 }
+
 async function cloudPull(silent){
   var c=st.cloud;
-  if(!c.apiKey||!c.projectId||!c.uid||!c.idToken)return;
-  var url=fsDocUrl(c);
+  var ak=c.apiKey||window.CFG.key;
+  var pid=c.projectId||window.CFG.proj;
+  if(!ak||!pid||!c.uid||!c.idToken)return;
+  var url="https://firestore.googleapis.com/v1/projects/"+encodeURIComponent(pid)+"/databases/(default)/documents/users/"+encodeURIComponent(c.uid)+"/appData/main";
   function get(){return fetch(url,{headers:{"authorization":"Bearer "+c.idToken}});}
   try{
     var r=await get();
@@ -496,41 +526,45 @@ async function cloudPull(silent){
       localStorage.setItem(KEY,JSON.stringify(st));
       await cloudPush(true);
       render();
-      if(!silent)toast("Datos actualizados desde la nube");
+      if(!silent)toast("Datos actualizados desde la nube ✓");
     }
   }catch(e){
     if(!silent)toast("No se pudo descargar: "+e.message);
   }
 }
+
 async function cloudAuth(mode){
   var c=st.cloud;
+  var ak=c.apiKey||window.CFG.key;
   var elE=$("#c_email"),elP=$("#c_pass");
   var email=(elE?elE.value:"").trim();
   var pass=(elP?elP.value:"").trim();
-  if(!c.apiKey||!c.projectId)return toast("Primero pega tu Firebase API Key y Project ID");
-  if(!email||pass.length<6)return toast("Escribe un correo valido y contraseña (min. 6 caracteres)");
+  if(!email||pass.length<6)return toast("Escribe un correo válido y contraseña (mín. 6 caracteres)");
   var ep=mode==="signup"?"accounts:signUp":"accounts:signInWithPassword";
-  var au="https://identitytoolkit.googleapis.com/v1/"+ep+"?key="+encodeURIComponent(c.apiKey);
   try{
-    var r=await fetch(au,{
+    var r=await fetch("https://identitytoolkit.googleapis.com/v1/"+ep+"?key="+encodeURIComponent(ak),{
       method:"POST",
       headers:{"content-type":"application/json"},
       body:JSON.stringify({email:email,password:pass,returnSecureToken:true})
     });
     var j=await r.json();
     if(!r.ok)throw new Error((j.error&&j.error.message)||"Error de acceso");
+    c.apiKey=window.CFG.key;
+    c.projectId=window.CFG.proj;
     c.email=j.email;
     c.uid=j.localId;
     c.idToken=j.idToken;
     c.refreshToken=j.refreshToken;
     localStorage.setItem(KEY,JSON.stringify(st));
-    toast("Sesión iniciada como "+c.email);
+    toast("Sesión iniciada · ☁️ Sincronizado");
     await cloudPull(true);
     render();
   }catch(e){
     toast("Error de cuenta: "+e.message);
   }
 }
+
+/* ===== VISTAS ===== */
 function render(){
   try{
     document.querySelectorAll("nav button").forEach(function(b){
@@ -548,6 +582,7 @@ function render(){
     $("#app").innerHTML='<div class="card"><b>Error al mostrar vista:</b><p class="note">'+esc(err.message)+'</p></div>';
   }
 }
+
 function renderExList(arr,prefix,isMoon){
   return arr.map(function(e,i){
     var key=prefix+i;
@@ -567,6 +602,7 @@ function renderExList(arr,prefix,isMoon){
     '</div></div>';
   }).join("");
 }
+
 function renderPrepList(arr,sec){
   return arr.map(function(a,i){
     var key=sec+i;
@@ -584,13 +620,15 @@ function renderPrepList(arr,sec){
     '</div>';
   }).join("");
 }
+
 function activeElapsedText(){
   if(!st.sess.start)return "";
   var mins=Math.max(1,Math.round((Date.now()-st.sess.start)/60000));
   return '<span class="sync-pill" id="live_timer">⏱️ '+mins+' min</span>';
 }
+
 function vTrain(){
-  var syncBadge=(st.cloud&&st.cloud.uid)?'<span class="sync-pill">☁️ '+esc(st.cloud.email)+'</span>':"";
+  var syncBadge=(st.cloud&&st.cloud.uid)?'<span class="sync-pill">☁️ Sincronizado</span>':"";
   var timerBadge=activeElapsedText();
   var header='<div class="topbar">'+
     '<h1>Trainer</h1>'+
@@ -600,6 +638,7 @@ function vTrain(){
       '<button class="moon-btn '+(st.moonMode?"on":"")+'" id="toggle_moon">🌙 Moon Cycle'+(st.moonMode?" · Activo":"")+'</button>'+
     '</div>'+
   '</div>';
+
   if(st.moonMode){
     var md=MOON_DAYS[st.moonDay]||MOON_DAYS[0];
     var mChips=MOON_DAYS.map(function(x,i){
@@ -620,6 +659,7 @@ function vTrain(){
       '<button class="main moon-main" id="finish">Terminar y guardar sesión Moon Cycle</button>'+
       '<p class="note">Al terminar sincroniza pulsaciones y duración de tu Galaxy Watch 7. Sesiones guardadas: '+st.log.length+'</p>';
   }
+
   var p=PHASES.find(function(x){return x.id===st.phase;})||PHASES[0];
   var d=p.days[st.day]||p.days[0];
   var pChips=PHASES.map(function(x){
@@ -638,6 +678,7 @@ function vTrain(){
     '<button class="main" id="finish">Terminar y guardar sesión</button>'+
     '<p class="note">Se guarda en tu historial y sincroniza pulsaciones y duración con Galaxy Watch 7 / Samsung Health. Sesiones guardadas: '+st.log.length+'</p>';
 }
+
 function dayTotals(){
   var t=today();
   var it=st.food.filter(function(f){return new Date(f.time).toDateString()===t;});
@@ -654,9 +695,11 @@ function dayTotals(){
     p:it.reduce(function(a,f){return a+(f.protein||0);},0)
   };
 }
+
 function vFood(){
   var T=dayTotals(),r=draft.res;
   var selCat=getMealCatObj(draft.cat);
+
   var catRowsHtml=MEAL_CATS.map(function(c){
     var active=(c.id===selCat.id);
     var catKcal=Math.round(T.byCat[c.id]||0);
@@ -668,6 +711,7 @@ function vFood(){
       '<span class="meal-plus">+</span>'+
     '</div>';
   }).join("");
+
   var resHtml="";
   if(r){
     resHtml='<div class="card"><h3>'+esc(r.name)+'</h3>'+
@@ -677,10 +721,12 @@ function vFood(){
       '<p class="note">'+esc(r.notes||"")+'</p>'+
       '<button class="main" id="savefood">Guardar en '+esc(selCat.name)+'</button></div>';
   }
+
   var listHtml=T.it.length?T.it.map(function(f){
     var cObj=getMealCatObj(f.mealCat);
     return '<div class="row"><div style="flex:1"><b>'+esc(f.name)+'</b> <span class="tag">'+cObj.ico+' '+esc(cObj.name)+'</span><br><span class="note">'+new Date(f.time).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"})+'</span></div><b>'+Math.round(f.kcal)+' kcal</b></div>';
   }).join(""):'<span class="note">Aún no registras nada hoy.</span>';
+
   return '<h1>Comida</h1>'+
     '<div class="card"><div class="big">'+Math.round(T.kcal)+' kcal</div><span class="note">hoy · '+Math.round(T.p)+' g de proteína · '+T.it.length+' registros</span></div>'+
     '<div class="card"><b>Registrar comida · Elige categoría</b>'+
@@ -690,20 +736,28 @@ function vFood(){
     '<p><input type="file" id="photo" accept="image/*"></p>'+
     (draft.img?'<img class="prev" src="'+draft.img.url+'">':"")+
     '<p><textarea id="ftxt" rows="3" placeholder="Ej: 2 tacos de pastor con piña, agua de jamaica">'+esc(draft.text)+'</textarea></p>'+
-    '<button class="main" id="estimate" '+(draft.busy?"disabled":"")+'>'+(draft.busy?"Calculando con Gemini...":"Estimar calorías con IA")+'</button></div>'+
+    '<button class="main" id="estimate" '+(draft.busy?"disabled":"")+'>'+(draft.busy?"Calculando con Gemini…":"Estimar calorías con IA")+'</button></div>'+
     resHtml+
     '<h2>Hoy</h2><div class="card">'+listHtml+'</div>';
 }
+
 function vSet(){
   var c=st.cloud||{};
   var extra=(typeof setExtra==="function")?setExtra():"";
+  var locked=Boolean(st.apiKey)&&!aiEditing;
+  var aiBtnHtml=locked
+    ?'<button class="icon-btn" id="edit_ai" title="Editar clave y modelo">✏️</button>'
+    :(st.apiKey?'<button class="alt" id="lock_ai" style="padding:5px 10px">Guardar</button>':"");
+  var aiSaveRow=(!locked)
+    ?'<button class="main" id="save_ai">Guardar configuración de IA</button>'
+    :"";
+
   var cloudHtml="";
   if(c.uid){
-    cloudHtml='<p><span class="tag">Conectada: '+esc(c.email)+'</span></p>'+
+    cloudHtml='<p><span class="tag">☁️ Sincronizado</span></p>'+
       '<p class="note">Última sincronización: '+(c.lastSync?new Date(c.lastSync).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"}):"pendiente")+'</p>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'+
         '<button class="main" id="sync_now" style="flex:1;margin-top:0">Sincronizar ahora</button>'+
-        '<button class="alt" id="copy_cfg">Copiar config</button>'+
         '<button class="alt" id="logout_cloud">Cerrar sesión</button>'+
       '</div>';
   }else{
@@ -712,29 +766,29 @@ function vSet(){
       '<div style="display:flex;gap:8px">'+
         '<button class="main" id="login_cloud" style="flex:1;margin-top:0">Iniciar sesión</button>'+
         '<button class="alt" id="signup_cloud">Crear cuenta</button>'+
-      '</div>'+
-      '<details style="margin-top:10px">'+
-        '<summary class="note" style="cursor:pointer">Configuración de Firebase (opcional)</summary>'+
-        '<p><input type="text" id="fb_key" placeholder="Firebase Web API Key (AIza...)" value="'+esc(c.apiKey)+'"></p>'+
-        '<p><input type="text" id="fb_proj" placeholder="Firebase Project ID" value="'+esc(c.projectId)+'"></p>'+
-        '<button class="alt" id="paste_cfg">Pegar código de configuración</button>'+
-      '</details>';
+      '</div>';
   }
+
   return '<h1>Ajustes</h1>'+
     '<div class="card"><b>Samsung Health y Galaxy Watch 7 (Health Connect)</b>'+
-    '<p class="note">Estado: '+(st.hc.available?(st.hc.granted?"conectado":"disponible, falta permiso"):"no disponible (¿estás en el APK?)")+'</p>'+
+    '<p class="note">Estado: '+(st.hc.available?(st.hc.granted?"conectado ✓":"disponible, falta permiso"):"no disponible (¿estás en el APK?)")+'</p>'+
     '<button class="alt" id="hcc">Conectar y dar permisos</button>'+
     '<p class="note">En Samsung Health: Ajustes › Health Connect › Permisos de aplicaciones › Trainer, activa <b>Nutrición</b>, <b>Ejercicio (leer y escribir)</b> y <b>Frecuencia cardíaca (leer)</b>.</p></div>'+
-    '<div class="card"><b>API de IA (Google AI Studio · Gemini)</b>'+
-    '<p class="note">Obtén tu clave gratis en <b>aistudio.google.com</b> (empieza con <code>AIza...</code>).</p>'+
-    '<p><input type="password" id="key" placeholder="AIzaSy..." value="'+esc(st.apiKey)+'"></p>'+
-    '<p><input type="text" id="model" value="'+esc(st.model)+'"></p></div>'+
-    '<div class="card"><b>☁️ Respaldo en la nube (Cuenta)</b>'+
-    '<p class="note">Opcional: respalda tus rutinas, comidas y medidas en tu cuenta.</p>'+
+    '<div class="card">'+
+      '<div class="card-head"><b>API de IA (Google AI Studio · Gemini)</b>'+aiBtnHtml+'</div>'+
+      '<p class="note">'+(locked?"Campos bloqueados. Toca ✏️ para modificar.":"Obtén tu clave gratis en <b>aistudio.google.com</b> (empieza con <code>AIza…</code>).")+'</p>'+
+      '<p><input type="password" id="key" placeholder="AIzaSy…" value="'+esc(st.apiKey)+'" '+(locked?"disabled":"")+'></p>'+
+      '<p><input type="text" id="model" value="'+esc(st.model)+'" '+(locked?"disabled":"")+'></p>'+
+      aiSaveRow+
+    '</div>'+
+    '<div class="card"><b>☁️ Respaldo en la nube</b>'+
+    '<p class="note">Inicia sesión con tu cuenta para sincronizar tus datos.</p>'+
     cloudHtml+'</div>'+
     extra+
     '<div class="card"><b>Datos</b><p><button class="alt" id="exp">Copiar historial (JSON)</button></p></div>';
 }
+
+/* ===== LÓGICA ===== */
 async function hcStatus(){var h=HB();if(!h)return;try{st.hc=await h.status();}catch(e){}render();}
 function shrink(file){
   return new Promise(function(ok,no){
@@ -749,24 +803,21 @@ function shrink(file){
     im.onerror=no;im.src=u;
   });
 }
+
 async function callGeminiModel(mdl,parts){
-  var base="https://generativelanguage.googleapis.com/v1beta/models/";
-  var url=base+encodeURIComponent(mdl)+":generateContent?key="+encodeURIComponent(st.apiKey);
-  var r=await fetch(url,{
+  var r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(mdl)+":generateContent?key="+encodeURIComponent(st.apiKey),{
     method:"POST",
     headers:{"content-type":"application/json"},
-    body:JSON.stringify({
-      contents:[{parts:parts}],
-      generationConfig:{responseMimeType:"application/json",temperature:0.2}
-    })
+    body:JSON.stringify({contents:[{parts:parts}],generationConfig:{responseMimeType:"application/json",temperature:0.2}})
   });
   var j=await r.json();
   if(!r.ok)throw new Error((j.error&&j.error.message)||String(r.status));
   var c0=j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts;
   var raw=(c0||[]).map(function(p){return p.text||"";}).join("");
-  var t=raw.replace(/```json|```/g,"").trim();
+  var t=raw.split("```json").join("").split("```").join("").trim();
   return JSON.parse(t.slice(t.indexOf("{"),t.lastIndexOf("}")+1));
 }
+
 async function estimate(){
   if(!st.apiKey)return toast("Pon tu API key de Google AI Studio en Ajustes");
   if(!draft.img&&!draft.text.trim())return toast("Agrega foto o texto");
@@ -774,11 +825,7 @@ async function estimate(){
   var selCat=getMealCatObj(draft.cat);
   var parts=[];
   if(draft.img)parts.push({inline_data:{mime_type:"image/jpeg",data:draft.img.b64}});
-  var prompt="Categoría: "+selCat.name+"\nComida: "+(draft.text||"(solo foto)")+
-    "\nEstima las calorías de esta comida/porción. Responde SOLO con un JSON válido: "+
-    "{\"name\":string corto,\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"notes\":string con supuestos de porción}. "+
-    "Es una estimación aproximada; en México asume porciones típicas.";
-  parts.push({text:prompt});
+  parts.push({text:"Categoría: "+selCat.name+"\nComida: "+(draft.text||"(solo foto)")+"\nEstima las calorías de esta comida/porción. Responde SOLO con un JSON válido: {\"name\":string corto,\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"notes\":string con supuestos de porción}. Es una estimación aproximada; en México asume porciones típicas."});
   var primary=(st.model||"gemini-3.8-flash").trim();
   var queue=[primary,"gemini-3.8-flash","gemini-3.1-flash-lite","gemini-3.6-flash"].filter(function(m,idx,arr){
     return m&&arr.indexOf(m)===idx;
@@ -791,12 +838,15 @@ async function estimate(){
       break;
     }catch(e){
       lastErr=e;
-      if(!/high demand|no longer available|not found|503|404/i.test(e.message))break;
+      var em=String(e.message||"").toLowerCase();
+      var retryable=em.indexOf("high demand")!==-1||em.indexOf("no longer available")!==-1||em.indexOf("not found")!==-1||em.indexOf("503")!==-1||em.indexOf("404")!==-1;
+      if(!retryable)break;
     }
   }
   if(lastErr)toast("Error IA: "+lastErr.message);
   draft.busy=false;render();
 }
+
 async function saveFood(){
   var r=draft.res,kcal=+$("#rk").value||r.kcal;
   var catObj=getMealCatObj(draft.cat);
@@ -825,6 +875,7 @@ async function saveFood(){
   draft={cat:defaultMealCat(),img:null,text:"",res:null,busy:false};
   toast(msg);render();
 }
+
 async function finish(){
   if(!st.sess.start)return toast("Marca algo antes de terminar");
   var s,msg="Sesión guardada";
@@ -842,6 +893,7 @@ async function finish(){
     s={title:p.name+" · "+d.n,start:st.sess.start,end:endNow,durationMin:appMins,muscles:Array.from(new Set(dMus))};
     if(st.day<p.days.length-1)st.day++;else st.day=0;
   }
+
   var h=HB();
   if(h&&st.hc.granted){
     try{
@@ -859,7 +911,7 @@ async function finish(){
     }catch(e){}
     try{
       await h.writeWorkout(s);
-      msg+=" · Samsung Health";
+      msg+=" · Samsung Health ✓";
     }catch(e){
       msg+=" (no se pudo enviar a Health Connect)";
     }
@@ -868,6 +920,19 @@ async function finish(){
   st.sess={checks:{},sets:{},start:null};
   toast(msg);render();
 }
+
+function lockAiSettings(){
+  var kEl=$("#key"),mEl=$("#model");
+  var kVal=(kEl?kEl.value:st.apiKey).trim();
+  var mVal=(mEl?mEl.value:st.model).trim()||"gemini-3.8-flash";
+  if(!kVal)return toast("Ingresa primero tu API Key");
+  st.apiKey=kVal;
+  st.model=mVal;
+  aiEditing=false;
+  render();
+  toast("Configuración de IA guardada y bloqueada");
+}
+
 document.addEventListener("click",async function(e){
   var mRow=e.target.closest("[data-mcat]");
   if(mRow){
@@ -878,11 +943,19 @@ document.addEventListener("click",async function(e){
     return;
   }
   var t=e.target.closest("button");if(!t)return;
-  if(t.dataset.v){st.view=t.dataset.v;render();if(st.view==="set")hcStatus();}
+  if(t.dataset.v){
+    if(st.view==="set"&&st.apiKey)aiEditing=false;
+    st.view=t.dataset.v;
+    render();
+    if(st.view==="set")hcStatus();
+  }
+  else if(t.id==="edit_ai"){aiEditing=true;render();}
+  else if(t.id==="save_ai"||t.id==="lock_ai"){lockAiSettings();}
   else if(t.id==="toggle_moon"||t.id==="exit_moon"){st.moonMode=!st.moonMode;st.sess={checks:{},sets:{},start:null};st.openEx=null;render();}
   else if(t.dataset.mday!==undefined){st.moonDay=+t.dataset.mday;st.sess={checks:{},sets:{},start:null};st.openEx=null;render();}
   else if(t.dataset.ph){st.phase=+t.dataset.ph;st.day=0;st.sess={checks:{},sets:{},start:null};st.openEx=null;render();}
   else if(t.dataset.day){st.day=+t.dataset.day;st.sess={checks:{},sets:{},start:null};st.openEx=null;render();}
+  else if(t.dataset.ex){st.openEx=st.openEx===t.dataset.ex?null:t.dataset.ex;render();}
   else if(t.dataset.set){var k=+t.dataset.k,cur=st.sess.sets[t.dataset.set]||0;st.sess.sets[t.dataset.set]=cur===k?k-1:k;st.sess.start=st.sess.start||Date.now();render();}
   else if(t.id==="finish")finish();
   else if(t.id==="estimate")estimate();
@@ -890,9 +963,7 @@ document.addEventListener("click",async function(e){
   else if(t.id==="login_cloud")cloudAuth("login");
   else if(t.id==="signup_cloud")cloudAuth("signup");
   else if(t.id==="sync_now")cloudPull(false);
-  else if(t.id==="logout_cloud"){st.cloud={apiKey:st.cloud.apiKey,projectId:st.cloud.projectId,email:"",uid:"",idToken:"",refreshToken:"",lastSync:0};save(true);render();toast("Sesión cerrada");}
-  else if(t.id==="copy_cfg"){try{await navigator.clipboard.writeText(JSON.stringify({apiKey:st.cloud.apiKey,projectId:st.cloud.projectId,email:st.cloud.email}));toast("Código copiado");}catch(x){toast("No se pudo copiar");}}
-  else if(t.id==="paste_cfg"){try{var txt=await navigator.clipboard.readText();var o=JSON.parse(txt);if(o.apiKey&&o.projectId){st.cloud.apiKey=o.apiKey;st.cloud.projectId=o.projectId;if(o.email)st.cloud.email=o.email;save(true);render();toast("Configuración pegada");}else toast("Código inválido");}catch(x){toast("Copia el código primero");}}
+  else if(t.id==="logout_cloud"){st.cloud={apiKey:window.CFG.key,projectId:window.CFG.proj,email:"",uid:"",idToken:"",refreshToken:"",lastSync:0};save(true);render();toast("Sesión cerrada");}
   else if(t.id==="hcc"){var h=HB();if(!h)return toast("Solo funciona dentro del APK");try{st.hc=await h.requestAccess();}catch(x){toast("Permiso cancelado");}render();}
   else if(t.id==="exp"){try{await navigator.clipboard.writeText(JSON.stringify({log:st.log,food:st.food,meas:st.meas}));toast("Copiado");}catch(x){toast("No se pudo copiar");}}
 });
@@ -902,8 +973,6 @@ document.addEventListener("change",async function(e){
   else if(t.id==="photo"&&t.files[0]){draft.img=await shrink(t.files[0]);draft.res=null;render();}
   else if(t.id==="key"){st.apiKey=t.value.trim();save();}
   else if(t.id==="model"){st.model=t.value.trim();save();}
-  else if(t.id==="fb_key"){st.cloud.apiKey=t.value.trim();save(true);}
-  else if(t.id==="fb_proj"){st.cloud.projectId=t.value.trim();save(true);}
 });
 document.addEventListener("input",function(e){if(e.target.id==="ftxt")draft.text=e.target.value;});
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&st.cloud&&st.cloud.uid)cloudPull(true);});
