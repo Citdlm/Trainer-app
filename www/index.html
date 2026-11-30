@@ -118,7 +118,9 @@ window.HB=function(){
 var KEY="entreno-lucia-v1";
 var rawSaved={};
 try{rawSaved=JSON.parse(localStorage.getItem(KEY)||"{}");}catch(e){rawSaved={};}
-if(rawSaved.model&&/^(claude-|gemini-2\.5-flash(-lite)?$)/i.test(rawSaved.model))rawSaved.model="gemini-3.8-flash";
+if(rawSaved.model&&/^(claude-|gemini-2\.5-flash(-lite)?$)/i.test(rawSaved.model)){
+  rawSaved.model="gemini-3.8-flash";
+}
 
 window.st=Object.assign({
   view:"train",
@@ -407,8 +409,9 @@ function esc(s){
 async function refreshCloudToken(){
   var c=st.cloud;
   if(!c.apiKey||!c.refreshToken)return false;
+  var tokUrl="https://securetoken.googleapis.com/v1/token?key="+encodeURIComponent(c.apiKey);
   try{
-    var r=await fetch("https://securetoken.googleapis.com/v1/token?key="+encodeURIComponent(c.apiKey),{
+    var r=await fetch(tokUrl,{
       method:"POST",
       headers:{"content-type":"application/x-www-form-urlencoded"},
       body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(c.refreshToken)
@@ -444,11 +447,20 @@ function mergeState(remote){
     if(remote.notif)st.notif=remote.notif;
     if(remote.sess)st.sess=Object.assign({checks:{},sets:{},start:null},remote.sess);
     if(remote.apiKey)st.apiKey=remote.apiKey;
-    if(remote.model&&!/^(claude-|gemini-2\.5-flash(-lite)?$)/i.test(remote.model))st.model=remote.model;
+    if(remote.model&&!/^(claude-|gemini-2\.5-flash(-lite)?$)/i.test(remote.model)){
+      st.model=remote.model;
+    }
     st.updatedAt=remote.updatedAt;
   }else if(!st.apiKey&&remote.apiKey){
     st.apiKey=remote.apiKey;
   }
+}
+
+function fsDocUrl(c){
+  return "https://firestore.googleapis.com/v1/projects/"+
+    encodeURIComponent(c.projectId)+
+    "/databases/(default)/documents/users/"+
+    encodeURIComponent(c.uid)+"/appData/main";
 }
 
 async function cloudPush(silent){
@@ -459,7 +471,7 @@ async function cloudPush(silent){
     sess:st.sess,food:st.food,log:st.log,meas:st.meas,goal:st.goal,
     notif:st.notif,apiKey:st.apiKey,model:st.model,updatedAt:st.updatedAt||Date.now()
   };
-  var url="https://firestore.googleapis.com/v1/projects/"+encodeURIComponent(c.projectId)+"/databases/(default)/documents/users/"+encodeURIComponent(c.uid)+"/appData/main";
+  var url=fsDocUrl(c);
   function send(){
     return fetch(url,{
       method:"PATCH",
@@ -485,7 +497,7 @@ async function cloudPush(silent){
 async function cloudPull(silent){
   var c=st.cloud;
   if(!c.apiKey||!c.projectId||!c.uid||!c.idToken)return;
-  var url="https://firestore.googleapis.com/v1/projects/"+encodeURIComponent(c.projectId)+"/databases/(default)/documents/users/"+encodeURIComponent(c.uid)+"/appData/main";
+  var url=fsDocUrl(c);
   function get(){return fetch(url,{headers:{"authorization":"Bearer "+c.idToken}});}
   try{
     var r=await get();
@@ -518,8 +530,9 @@ async function cloudAuth(mode){
   if(!c.apiKey||!c.projectId)return toast("Primero pega tu Firebase API Key y Project ID");
   if(!email||pass.length<6)return toast("Escribe un correo válido y contraseña (mín. 6 caracteres)");
   var ep=mode==="signup"?"accounts:signUp":"accounts:signInWithPassword";
+  var authUrl="https://identitytoolkit.googleapis.com/v1/"+ep+"?key="+encodeURIComponent(c.apiKey);
   try{
-    var r=await fetch("https://identitytoolkit.googleapis.com/v1/"+ep+"?key="+encodeURIComponent(c.apiKey),{
+    var r=await fetch(authUrl,{
       method:"POST",
       headers:{"content-type":"application/json"},
       body:JSON.stringify({email:email,password:pass,returnSecureToken:true})
@@ -776,10 +789,15 @@ function shrink(file){
 }
 
 async function callGeminiModel(mdl,parts){
-  var r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(mdl)+":generateContent?key="+encodeURIComponent(st.apiKey),{
+  var base="https://generativelanguage.googleapis.com/v1beta/models/";
+  var url=base+encodeURIComponent(mdl)+":generateContent?key="+encodeURIComponent(st.apiKey);
+  var r=await fetch(url,{
     method:"POST",
     headers:{"content-type":"application/json"},
-    body:JSON.stringify({contents:[{parts:parts}],generationConfig:{responseMimeType:"application/json",temperature:0.2}})
+    body:JSON.stringify({
+      contents:[{parts:parts}],
+      generationConfig:{responseMimeType:"application/json",temperature:0.2}
+    })
   });
   var j=await r.json();
   if(!r.ok)throw new Error((j.error&&j.error.message)||String(r.status));
@@ -796,7 +814,11 @@ async function estimate(){
   var selCat=getMealCatObj(draft.cat);
   var parts=[];
   if(draft.img)parts.push({inline_data:{mime_type:"image/jpeg",data:draft.img.b64}});
-  parts.push({text:"Categoría: "+selCat.name+"\nComida: "+(draft.text||"(solo foto)")+"\nEstima las calorías de esta comida/porción. Responde SOLO con un JSON válido: {\"name\":string corto,\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"notes\":string con supuestos de porción}. Es una estimación aproximada; en México asume porciones típicas."});
+  var prompt="Categoría: "+selCat.name+"\nComida: "+(draft.text||"(solo foto)")+
+    "\nEstima las calorías de esta comida/porción. Responde SOLO con un JSON válido: "+
+    "{\"name\":string corto,\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"notes\":string con supuestos de porción}. "+
+    "Es una estimación aproximada; en México asume porciones típicas.";
+  parts.push({text:prompt});
   var primary=(st.model||"gemini-3.8-flash").trim();
   var queue=[primary,"gemini-3.8-flash","gemini-3.1-flash-lite","gemini-3.6-flash"].filter(function(m,idx,arr){
     return m&&arr.indexOf(m)===idx;
