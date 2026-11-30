@@ -269,9 +269,11 @@ function vProg(){
   }).join("");
   var logList=(s.log||[]).slice(-6).reverse().map(function(item,i){
     var idx=s.log.length-1-i;
-    var hrTxt=item.hr?(' · ♥ '+item.hr.avg+' prom / '+item.hr.max+' máx (reloj)'):"";
-    var btnTxt=item.hr?"":'<button class="alt" data-f="hr" data-i="'+idx+'">♥ Reloj</button>';
-    return '<div class="row"><div style="flex:1"><b>'+esc(item.title)+'</b><br><span class="note">'+new Date(item.start).toLocaleDateString("es-MX",{day:"numeric",month:"short"})+' · '+Math.round((item.end-item.start)/60000)+' min'+hrTxt+'</span></div>'+btnTxt+'</div>';
+    var mins=item.watchMin||item.durationMin||Math.max(1,Math.round((item.end-item.start)/60000));
+    var durTxt=' · ⏱️ '+mins+' min'+(item.watchMin?' (reloj)':'');
+    var hrTxt=item.hr?(' · ♥ '+item.hr.avg+' prom / '+item.hr.max+' máx'):"";
+    var btnTxt='<button class="alt" data-f="hr" data-i="'+idx+'">'+(item.hr&&item.watchMin?'↻ Reloj':'⌚ Reloj')+'</button>';
+    return '<div class="row"><div style="flex:1"><b>'+esc(item.title)+'</b><br><span class="note">'+new Date(item.start).toLocaleDateString("es-MX",{day:"numeric",month:"short"})+durTxt+hrTxt+'</span></div>'+btnTxt+'</div>';
   }).join("")||'<span class="note">Aún no hay sesiones.</span>';
 
   return '<h1>Progreso</h1>'+
@@ -283,7 +285,7 @@ function vProg(){
     '<p style="margin-top:14px"><b>Meta (opcional)</b></p><p>'+num("g_waist",g.waist,"cintura")+' '+num("g_hip",g.hip,"cadera")+' '+num("g_thigh",g.thigh,"muslo")+'</p><button class="alt" data-f="goal">Guardar meta</button></div>'+
     '<div class="card"><b>Zonas trabajadas (7 días)</b>'+bodySVG(new Set(),h)+'<p class="note">Más verde = más sesiones. '+(Object.keys(h).map(function(z){return z+" ×"+h[z];}).join(" · ")||"Aún sin sesiones esta semana.")+'</p></div>'+
     '<h2>Sesiones</h2><div class="card">'+logList+
-    '<p class="note">Galaxy Watch 7: las pulsaciones llegan a Health Connect desde Samsung Health con unos minutos de retraso; si sale vacío, abre Samsung Health, sincroniza y reintenta.</p></div>';
+    '<p class="note">Galaxy Watch 7: sincroniza pulsaciones y duración del ejercicio desde Samsung Health vía Health Connect. Si acabas de terminar, abre Samsung Health unos segundos y toca ⌚ Reloj.</p></div>';
 }
 
 /* ===== Ajustes extra: huella y recordatorios ===== */
@@ -377,8 +379,21 @@ document.addEventListener("click",async function(e){
     if(!h||!s.hc.granted)return toast("Conecta Health Connect en Ajustes");
     try{
       var r=await h.readHeartRate({start:item.start,end:item.end});
-      if(!r.count)return toast("Aún no hay pulsaciones del reloj. Sincroniza Samsung Health y reintenta");
-      item.hr={avg:Math.round(r.avg),max:r.max};render();
+      var gotAny=false;
+      if(r&&r.durationMin){
+        item.watchMin=Math.round(r.durationMin);
+        item.durationMin=item.watchMin;
+        if(r.watchStart)item.start=r.watchStart;
+        if(r.watchEnd)item.end=r.watchEnd;
+        gotAny=true;
+      }
+      if(r&&r.count){
+        item.hr={avg:Math.round(r.avg),max:Math.round(r.max)};
+        gotAny=true;
+      }
+      if(!gotAny)return toast("Aún no llegan datos del Galaxy Watch 7. Abre Samsung Health, sincroniza y reintenta");
+      toast("Datos del Galaxy Watch 7 actualizados ✓");
+      render();
     }catch(x){toast("No se pudo leer: "+x.message);}
   }else if(f==="lock"){
     var h2=getHB();if(!h2)return toast("Solo funciona en el APK");
