@@ -96,15 +96,48 @@ window.onerror=function(msg,src,line){
   var a=document.getElementById("app");
   if(a)a.innerHTML='<div class="card"><b>Error de carga:</b><p class="note">'+msg+' ('+(src||"html")+' línea '+line+')</p></div>';
 };
+window.HB=function(){
+  return window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.HealthBridge;
+};
+var KEY="entreno-lucia-v1";
+var rawSaved={};
+try{rawSaved=JSON.parse(localStorage.getItem(KEY)||"{}");}catch(e){rawSaved={};}
+if(rawSaved.model&&/^claude-/i.test(rawSaved.model))rawSaved.model="gemini-2.5-flash";
+
+window.st=Object.assign({
+  view:"train",
+  phase:1,
+  day:0,
+  moonMode:false,
+  moonDay:0,
+  sess:{checks:{},sets:{},start:null},
+  food:[],
+  log:[],
+  apiKey:"",
+  model:"gemini-2.5-flash",
+  hc:{available:false,granted:false},
+  openEx:null,
+  meas:[],
+  goal:null,
+  scrub:null,
+  lock:false,
+  notif:{w:{on:false,t:"18:00",d:[1,3,5]},f:{on:false,t:"14:00"}},
+  cloud:{apiKey:"",projectId:"",email:"",uid:"",idToken:"",refreshToken:"",lastSync:0},
+  updatedAt:0
+},rawSaved);
+
+var st=window.st;
+st.sess=Object.assign({checks:{},sets:{},start:null},st.sess||{});
+st.cloud=Object.assign({apiKey:"",projectId:"",email:"",uid:"",idToken:"",refreshToken:"",lastSync:0},st.cloud||{});
+st.hc=Object.assign({available:false,granted:false},st.hc||{});
+if(!Array.isArray(st.food))st.food=[];
+if(!Array.isArray(st.log))st.log=[];
+if(!Array.isArray(st.meas))st.meas=[];
 </script>
 <script src="features.js"></script>
 <script>
-var HB = window.HB = function(){
-  return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.HealthBridge;
-};
-
 /* ===== DATOS ===== */
-const WARM=[
+var WARM=[
   ["Círculos de cadera","10 por lado, grandes y lentos"],
   ["Gato-vaca","10 repeticiones, coordina con la respiración"],
   ["Sentadilla profunda con pausa","8 repeticiones, 2 s abajo, codos empujando rodillas"],
@@ -112,7 +145,7 @@ const WARM=[
   ["Bisagra de cadera","10 repeticiones, espalda recta, manos en muslos"],
   ["Jumping jacks o marcha rápida","1 minuto para subir pulso"]
 ];
-const COOL=[
+var COOL=[
   ["Cuádriceps de pie","30 s por pierna"],
   ["Isquiotibiales sentada","30 s por pierna"],
   ["Figura 4 (glúteo)","30 s por lado, acostada"],
@@ -121,8 +154,8 @@ const COOL=[
   ["Postura del niño","40 s, respira profundo"],
   ["Cobra suave","20 s, sin dolor en espalda baja"]
 ];
-const E=(n,s,r,t)=>({n,s,r,t});
-const PHASES=[
+function E(n,s,r,t){return{n:n,s:s,r:r,t:t};}
+var PHASES=[
   {
     id:1,name:"Fase 1",sub:"Sin bandas · semanas 1-4",
     desc:"Aprende la técnica y siente el glúteo. 3 días por semana (L-X-V o similar), con un día de descanso entre sesiones. Meta: completar todas las series con buena forma y sin quedarte vacía. Sube 1 repetición por semana.",
@@ -242,7 +275,7 @@ const PHASES=[
 ];
 
 /* ===== MOON CYCLE (5 DÍAS DE ALIVIO MENSTRUAL) ===== */
-const MOON_DAYS=[
+var MOON_DAYS=[
   {
     n:"Día 1 · Cólicos",
     pain:"Dolor: tolerable a fuerte",
@@ -305,178 +338,154 @@ const MOON_DAYS=[
   }
 ];
 
-/* ===== ESTADO ===== */
-const $=s=>document.querySelector(s);
-const KEY="entreno-lucia-v1";
-let rawSaved={};
-try{rawSaved=JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){rawSaved={}}
-if(rawSaved.model && /^claude-/i.test(rawSaved.model)) rawSaved.model="gemini-2.5-flash";
-
-let st=Object.assign({
-  view:"train",
-  phase:1,
-  day:0,
-  moonMode:false,
-  moonDay:0,
-  sess:{checks:{},sets:{},start:null},
-  food:[],
-  log:[],
-  apiKey:"",
-  model:"gemini-2.5-flash",
-  hc:{available:false,granted:false},
-  openEx:null,
-  meas:[],
-  goal:null,
-  scrub:null,
-  lock:false,
-  notif:{w:{on:false,t:"18:00",d:[1,3,5]},f:{on:false,t:"14:00"}},
-  cloud:{apiKey:"",projectId:"",email:"",uid:"",idToken:"",refreshToken:"",lastSync:0},
-  updatedAt:0
-},rawSaved);
-
-st.sess=Object.assign({checks:{},sets:{},start:null},st.sess||{});
-st.cloud=Object.assign({apiKey:"",projectId:"",email:"",uid:"",idToken:"",refreshToken:"",lastSync:0},st.cloud||{});
-st.hc=Object.assign({available:false,granted:false},st.hc||{});
-if(!Array.isArray(st.food))st.food=[];
-if(!Array.isArray(st.log))st.log=[];
-if(!Array.isArray(st.meas))st.meas=[];
-
-let draft={img:null,text:"",res:null,busy:false};
-let syncTimer=null;
+function $(s){return document.querySelector(s);}
+var draft={img:null,text:"",res:null,busy:false};
+var syncTimer=null;
 
 function save(skipCloud){
   st.updatedAt=Date.now();
-  try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}
-  if(!skipCloud && st.cloud && st.cloud.uid && st.cloud.idToken){
+  try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}
+  if(!skipCloud&&st.cloud&&st.cloud.uid&&st.cloud.idToken){
     clearTimeout(syncTimer);
-    syncTimer=setTimeout(()=>cloudPush(true),1500);
+    syncTimer=setTimeout(function(){cloudPush(true);},1500);
   }
 }
-const toast=m=>{const t=$("#toast");if(!t)return;t.textContent=m;t.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display="none",3200)};
-const today=()=>new Date().toDateString();
-const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&","<":"<",">":">",'"':"""}[c]));
+function toast(m){
+  var t=$("#toast");if(!t)return;
+  t.textContent=m;t.style.display="block";
+  clearTimeout(toast.t);
+  toast.t=setTimeout(function(){t.style.display="none";},3200);
+}
+function today(){return new Date().toDateString();}
+function esc(s){
+  return String(s==null?"":s).replace(/[&<>"]/g,function(c){
+    return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]);
+  });
+}
 
 /* ===== SINCRONIZACIÓN EN LA NUBE (FIREBASE REST) ===== */
 async function refreshCloudToken(){
-  const c=st.cloud;
-  if(!c.apiKey || !c.refreshToken) return false;
+  var c=st.cloud;
+  if(!c.apiKey||!c.refreshToken)return false;
   try{
-    const r=await fetch("https://securetoken.googleapis.com/v1/token?key="+encodeURIComponent(c.apiKey),{
+    var r=await fetch("https://securetoken.googleapis.com/v1/token?key="+encodeURIComponent(c.apiKey),{
       method:"POST",
       headers:{"content-type":"application/x-www-form-urlencoded"},
       body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(c.refreshToken)
     });
-    const j=await r.json();
-    if(!r.ok) return false;
+    var j=await r.json();
+    if(!r.ok)return false;
     c.idToken=j.id_token;
     c.refreshToken=j.refresh_token;
     c.uid=j.user_id;
     localStorage.setItem(KEY,JSON.stringify(st));
     return true;
-  }catch(e){return false}
+  }catch(e){return false;}
 }
 
 function mergeState(remote){
-  if(!remote || typeof remote!=="object") return;
-  const mergeBy=(localArr,remArr,key)=>{
-    const map=new Map();
-    (localArr||[]).forEach(item=>{if(item && item[key]!=null) map.set(item[key],item)});
-    (remArr||[]).forEach(item=>{if(item && item[key]!=null) map.set(item[key],item)});
-    return Array.from(map.values()).sort((a,b)=>a[key]-b[key]);
-  };
+  if(!remote||typeof remote!=="object")return;
+  function mergeBy(localArr,remArr,key){
+    var map=new Map();
+    (localArr||[]).forEach(function(item){if(item&&item[key]!=null)map.set(item[key],item);});
+    (remArr||[]).forEach(function(item){if(item&&item[key]!=null)map.set(item[key],item);});
+    return Array.from(map.values()).sort(function(a,b){return a[key]-b[key];});
+  }
   st.log=mergeBy(st.log,remote.log,"start");
   st.food=mergeBy(st.food,remote.food,"time");
   st.meas=mergeBy(st.meas,remote.meas,"t");
 
-  if((remote.updatedAt||0) > (st.updatedAt||0)){
-    if(remote.phase) st.phase=remote.phase;
-    if(typeof remote.day==="number") st.day=remote.day;
-    if(typeof remote.moonMode==="boolean") st.moonMode=remote.moonMode;
-    if(typeof remote.moonDay==="number") st.moonDay=remote.moonDay;
-    if(remote.goal) st.goal=remote.goal;
-    if(remote.notif) st.notif=remote.notif;
-    if(remote.sess) st.sess=Object.assign({checks:{},sets:{},start:null},remote.sess);
-    if(remote.apiKey) st.apiKey=remote.apiKey;
-    if(remote.model && !/^claude-/i.test(remote.model)) st.model=remote.model;
+  if((remote.updatedAt||0)>(st.updatedAt||0)){
+    if(remote.phase)st.phase=remote.phase;
+    if(typeof remote.day==="number")st.day=remote.day;
+    if(typeof remote.moonMode==="boolean")st.moonMode=remote.moonMode;
+    if(typeof remote.moonDay==="number")st.moonDay=remote.moonDay;
+    if(remote.goal)st.goal=remote.goal;
+    if(remote.notif)st.notif=remote.notif;
+    if(remote.sess)st.sess=Object.assign({checks:{},sets:{},start:null},remote.sess);
+    if(remote.apiKey)st.apiKey=remote.apiKey;
+    if(remote.model&&!/^claude-/i.test(remote.model))st.model=remote.model;
     st.updatedAt=remote.updatedAt;
-  }else if(!st.apiKey && remote.apiKey){
+  }else if(!st.apiKey&&remote.apiKey){
     st.apiKey=remote.apiKey;
   }
 }
 
 async function cloudPush(silent){
-  const c=st.cloud;
-  if(!c.apiKey || !c.projectId || !c.uid || !c.idToken) return;
-  const payload={
+  var c=st.cloud;
+  if(!c.apiKey||!c.projectId||!c.uid||!c.idToken)return;
+  var payload={
     phase:st.phase,day:st.day,moonMode:st.moonMode,moonDay:st.moonDay,
     sess:st.sess,food:st.food,log:st.log,meas:st.meas,goal:st.goal,
     notif:st.notif,apiKey:st.apiKey,model:st.model,updatedAt:st.updatedAt||Date.now()
   };
-  const url="https://firestore.googleapis.com/v1/projects/"+encodeURIComponent(c.projectId)+"/databases/(default)/documents/users/"+encodeURIComponent(c.uid)+"/appData/main";
-  const send=()=>fetch(url,{
-    method:"PATCH",
-    headers:{"content-type":"application/json","authorization":"Bearer "+c.idToken},
-    body:JSON.stringify({fields:{json:{stringValue:JSON.stringify(payload)}}})
-  });
+  var url="https://firestore.googleapis.com/v1/projects/"+encodeURIComponent(c.projectId)+"/databases/(default)/documents/users/"+encodeURIComponent(c.uid)+"/appData/main";
+  function send(){
+    return fetch(url,{
+      method:"PATCH",
+      headers:{"content-type":"application/json","authorization":"Bearer "+c.idToken},
+      body:JSON.stringify({fields:{json:{stringValue:JSON.stringify(payload)}}})
+    });
+  }
   try{
-    let r=await send();
-    if(r.status===401 && await refreshCloudToken()) r=await send();
+    var r=await send();
+    if(r.status===401&&await refreshCloudToken())r=await send();
     if(!r.ok){
-      const j=await r.json();
-      throw new Error((j.error && j.error.message) || r.status);
+      var j=await r.json();
+      throw new Error((j.error&&j.error.message)||r.status);
     }
     c.lastSync=Date.now();
     localStorage.setItem(KEY,JSON.stringify(st));
-    if(!silent){toast("Sincronizado con la nube ✓");render()}
+    if(!silent){toast("Sincronizado con la nube ✓");render();}
   }catch(e){
-    if(!silent) toast("Error al sincronizar: "+e.message);
+    if(!silent)toast("Error al sincronizar: "+e.message);
   }
 }
 
 async function cloudPull(silent){
-  const c=st.cloud;
-  if(!c.apiKey || !c.projectId || !c.uid || !c.idToken) return;
-  const url="https://firestore.googleapis.com/v1/projects/"+encodeURIComponent(c.projectId)+"/databases/(default)/documents/users/"+encodeURIComponent(c.uid)+"/appData/main";
-  const get=()=>fetch(url,{headers:{"authorization":"Bearer "+c.idToken}});
+  var c=st.cloud;
+  if(!c.apiKey||!c.projectId||!c.uid||!c.idToken)return;
+  var url="https://firestore.googleapis.com/v1/projects/"+encodeURIComponent(c.projectId)+"/databases/(default)/documents/users/"+encodeURIComponent(c.uid)+"/appData/main";
+  function get(){return fetch(url,{headers:{"authorization":"Bearer "+c.idToken}});}
   try{
-    let r=await get();
-    if(r.status===401 && await refreshCloudToken()) r=await get();
-    if(r.status===404){await cloudPush(true);return}
+    var r=await get();
+    if(r.status===401&&await refreshCloudToken())r=await get();
+    if(r.status===404){await cloudPush(true);return;}
     if(!r.ok){
-      const j=await r.json();
-      throw new Error((j.error && j.error.message) || r.status);
+      var j=await r.json();
+      throw new Error((j.error&&j.error.message)||r.status);
     }
-    const j=await r.json();
-    const raw=j.fields && j.fields.json && j.fields.json.stringValue;
+    var j=await r.json();
+    var raw=j.fields&&j.fields.json&&j.fields.json.stringValue;
     if(raw){
       mergeState(JSON.parse(raw));
       c.lastSync=Date.now();
       localStorage.setItem(KEY,JSON.stringify(st));
       await cloudPush(true);
       render();
-      if(!silent) toast("Datos actualizados desde la nube ✓");
+      if(!silent)toast("Datos actualizados desde la nube ✓");
     }
   }catch(e){
-    if(!silent) toast("No se pudo descargar: "+e.message);
+    if(!silent)toast("No se pudo descargar: "+e.message);
   }
 }
 
 async function cloudAuth(mode){
-  const c=st.cloud;
-  const elE=$("#c_email"),elP=$("#c_pass");
-  const email=(elE?elE.value:"").trim();
-  const pass=(elP?elP.value:"").trim();
-  if(!c.apiKey || !c.projectId) return toast("Primero pega tu Firebase API Key y Project ID");
-  if(!email || pass.length<6) return toast("Escribe un correo válido y contraseña (mín. 6 caracteres)");
-  const ep=mode==="signup"?"accounts:signUp":"accounts:signInWithPassword";
+  var c=st.cloud;
+  var elE=$("#c_email"),elP=$("#c_pass");
+  var email=(elE?elE.value:"").trim();
+  var pass=(elP?elP.value:"").trim();
+  if(!c.apiKey||!c.projectId)return toast("Primero pega tu Firebase API Key y Project ID");
+  if(!email||pass.length<6)return toast("Escribe un correo válido y contraseña (mín. 6 caracteres)");
+  var ep=mode==="signup"?"accounts:signUp":"accounts:signInWithPassword";
   try{
-    const r=await fetch("https://identitytoolkit.googleapis.com/v1/"+ep+"?key="+encodeURIComponent(c.apiKey),{
+    var r=await fetch("https://identitytoolkit.googleapis.com/v1/"+ep+"?key="+encodeURIComponent(c.apiKey),{
       method:"POST",
       headers:{"content-type":"application/json"},
-      body:JSON.stringify({email,password:pass,returnSecureToken:true})
+      body:JSON.stringify({email:email,password:pass,returnSecureToken:true})
     });
-    const j=await r.json();
-    if(!r.ok) throw new Error((j.error && j.error.message) || "Error de acceso");
+    var j=await r.json();
+    if(!r.ok)throw new Error((j.error&&j.error.message)||"Error de acceso");
     c.email=j.email;
     c.uid=j.localId;
     c.idToken=j.idToken;
@@ -493,170 +502,200 @@ async function cloudAuth(mode){
 /* ===== VISTAS ===== */
 function render(){
   try{
-    document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v===st.view));
-    let html="";
-    if(st.view==="train") html=vTrain();
-    else if(st.view==="food") html=vFood();
-    else if(st.view==="prog") html=(typeof vProg==="function")?vProg():'<div class="card">Recarga la app para ver Progreso.</div>';
+    document.querySelectorAll("nav button").forEach(function(b){
+      b.classList.toggle("on",b.dataset.v===st.view);
+    });
+    var html="";
+    if(st.view==="train")html=vTrain();
+    else if(st.view==="food")html=vFood();
+    else if(st.view==="prog")html=(typeof vProg==="function")?vProg():'<div class="card">Recarga la app para ver Progreso.</div>';
     else html=vSet();
     $("#app").innerHTML=html;
     save();
-    if(window.afterRender) window.afterRender();
+    if(window.afterRender)window.afterRender();
   }catch(err){
     $("#app").innerHTML='<div class="card"><b>Error al mostrar vista:</b><p class="note">'+esc(err.message)+'</p></div>';
   }
 }
 
 function renderExList(arr,prefix,isMoon){
-  return arr.map((e,i)=>{
-    const key=prefix+i;
-    const isOpen=st.openEx===key;
-    const done=st.sess.sets[key]||0;
-    const vis=(isOpen && typeof exVisual==="function")?exVisual(e.n):"";
-    return `<div class="row"><div style="flex:1">
-      <b>${esc(e.n)}</b><br>
-      <span class="note">${e.s} ${isMoon?"rondas":"series"} × ${esc(e.r)}${e.t?" · "+esc(e.t):""}</span>
-      <div><button class="alt" data-ex="${key}" style="margin-top:6px">${isOpen?"Ocultar":"Ver cómo se hace"}</button></div>
-      ${vis}
-      <div class="sets">${Array.from({length:e.s},(_,k)=>`<button class="set ${isMoon?"moon-set":""} ${k<done?"on":""}" data-set="${key}" data-k="${k+1}">${k+1}</button>`).join("")}</div>
-    </div></div>`;
+  return arr.map(function(e,i){
+    var key=prefix+i;
+    var isOpen=st.openEx===key;
+    var done=st.sess.sets[key]||0;
+    var vis=(isOpen&&typeof exVisual==="function")?exVisual(e.n):"";
+    var setsHtml="";
+    for(var k=0;k<e.s;k++){
+      setsHtml+='<button class="set '+(isMoon?"moon-set":"")+' '+(k<done?"on":"")+'" data-set="'+key+'" data-k="'+(k+1)+'">'+(k+1)+'</button>';
+    }
+    return '<div class="row"><div style="flex:1">'+
+      '<b>'+esc(e.n)+'</b><br>'+
+      '<span class="note">'+e.s+' '+(isMoon?"rondas":"series")+' × '+esc(e.r)+(e.t?" · "+esc(e.t):"")+'</span>'+
+      '<div><button class="alt" data-ex="'+key+'" style="margin-top:6px">'+(isOpen?"Ocultar":"Ver cómo se hace")+'</button></div>'+
+      vis+
+      '<div class="sets">'+setsHtml+'</div>'+
+    '</div></div>';
   }).join("");
 }
 
 function renderPrepList(arr,sec){
-  return arr.map((a,i)=>{
-    const key=sec+i;
-    const isOpen=st.openEx===key;
-    const checked=!!st.sess.checks[key];
-    const vis=(isOpen && typeof exVisual==="function")?exVisual(a[0]):"";
-    return `<div class="row">
-      <input type="checkbox" data-ck="${key}" ${checked?"checked":""}>
-      <div style="flex:1">
-        <b>${esc(a[0])}</b><br>
-        <span class="note">${esc(a[1])}</span>
-        <div><button class="alt" data-ex="${key}" style="margin-top:6px">${isOpen?"Ocultar":"Ver cómo se hace"}</button></div>
-        ${vis}
-      </div>
-    </div>`;
+  return arr.map(function(a,i){
+    var key=sec+i;
+    var isOpen=st.openEx===key;
+    var checked=!!st.sess.checks[key];
+    var vis=(isOpen&&typeof exVisual==="function")?exVisual(a[0]):"";
+    return '<div class="row">'+
+      '<input type="checkbox" data-ck="'+key+'" '+(checked?"checked":"")+'>'+
+      '<div style="flex:1">'+
+        '<b>'+esc(a[0])+'</b><br>'+
+        '<span class="note">'+esc(a[1])+'</span>'+
+        '<div><button class="alt" data-ex="'+key+'" style="margin-top:6px">'+(isOpen?"Ocultar":"Ver cómo se hace")+'</button></div>'+
+        vis+
+      '</div>'+
+    '</div>';
   }).join("");
 }
 
 function vTrain(){
-  const syncBadge=(st.cloud && st.cloud.uid)?`<span class="sync-pill">☁️ ${esc(st.cloud.email)}</span>`:"";
-  const header=`<div class="topbar">
-    <h1>Trainer</h1>
-    <div style="display:flex;gap:8px;align-items:center">
-      ${syncBadge}
-      <button class="moon-btn ${st.moonMode?"on":""}" id="toggle_moon">🌙 Moon Cycle${st.moonMode?" · Activo":""}</button>
-    </div>
-  </div>`;
+  var syncBadge=(st.cloud&&st.cloud.uid)?'<span class="sync-pill">☁️ '+esc(st.cloud.email)+'</span>':"";
+  var header='<div class="topbar">'+
+    '<h1>Trainer</h1>'+
+    '<div style="display:flex;gap:8px;align-items:center">'+
+      syncBadge+
+      '<button class="moon-btn '+(st.moonMode?"on":"")+'" id="toggle_moon">🌙 Moon Cycle'+(st.moonMode?" · Activo":"")+'</button>'+
+    '</div>'+
+  '</div>';
 
   if(st.moonMode){
-    const md=MOON_DAYS[st.moonDay]||MOON_DAYS[0];
-    return `${header}
-    <div class="card moon-card">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <h3>🌙 Moon Cycle · 5 días de alivio</h3>
-        <button class="alt" id="exit_moon">Volver a rutina</button>
-      </div>
-      <span class="tag pink">${esc(md.pain)}</span>
-      <p class="note">${esc(md.desc)}</p>
-    </div>
-    <div class="chips">${MOON_DAYS.map((x,i)=>`<button class="chip moon-chip ${i===st.moonDay?"on":""}" data-mday="${i}">${esc(x.n)}</button>`).join("")}</div>
-    <h2>${esc(md.n)}</h2>
-    <div class="card">${renderExList(md.ex,"m",true)}</div>
-    <button class="main moon-main" id="finish">Terminar y guardar sesión Moon Cycle</button>
-    <p class="note">Cuenta para tu constancia semanal sin romper tu racha. Sesiones guardadas: ${st.log.length}</p>`;
+    var md=MOON_DAYS[st.moonDay]||MOON_DAYS[0];
+    var mChips=MOON_DAYS.map(function(x,i){
+      return '<button class="chip moon-chip '+(i===st.moonDay?"on":"")+'" data-mday="'+i+'">'+esc(x.n)+'</button>';
+    }).join("");
+    return header+
+      '<div class="card moon-card">'+
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">'+
+          '<h3>🌙 Moon Cycle · 5 días de alivio</h3>'+
+          '<button class="alt" id="exit_moon">Volver a rutina</button>'+
+        '</div>'+
+        '<span class="tag pink">'+esc(md.pain)+'</span>'+
+        '<p class="note">'+esc(md.desc)+'</p>'+
+      '</div>'+
+      '<div class="chips">'+mChips+'</div>'+
+      '<h2>'+esc(md.n)+'</h2>'+
+      '<div class="card">'+renderExList(md.ex,"m",true)+'</div>'+
+      '<button class="main moon-main" id="finish">Terminar y guardar sesión Moon Cycle</button>'+
+      '<p class="note">Cuenta para tu constancia semanal sin romper tu racha. Sesiones guardadas: '+st.log.length+'</p>';
   }
 
-  const p=PHASES.find(x=>x.id===st.phase)||PHASES[0];
-  const d=p.days[st.day]||p.days[0];
-  return `${header}
-  <div class="chips">${PHASES.map(x=>`<button class="chip ${x.id===st.phase?"on":""}" data-ph="${x.id}">${x.name}</button>`).join("")}</div>
-  <div class="card"><h3>${p.name}</h3><span class="tag">${p.sub}</span><p class="note">${p.desc}</p></div>
-  <div class="chips">${p.days.map((x,i)=>`<button class="chip ${i===st.day?"on":""}" data-day="${i}">${x.n}</button>`).join("")}</div>
-  <h2>Calentamiento (6 min)</h2><div class="card">${renderPrepList(WARM,"w")}</div>
-  <h2>${d.n}</h2><div class="card">${renderExList(d.ex,"e",false)}</div>
-  <h2>Estiramiento (6 min)</h2><div class="card">${renderPrepList(COOL,"c")}</div>
-  <button class="main" id="finish">Terminar y guardar sesión</button>
-  <p class="note">Se guarda en tu historial y en Samsung Health (vía Health Connect). Sesiones guardadas: ${st.log.length}</p>`;
+  var p=PHASES.find(function(x){return x.id===st.phase;})||PHASES[0];
+  var d=p.days[st.day]||p.days[0];
+  var pChips=PHASES.map(function(x){
+    return '<button class="chip '+(x.id===st.phase?"on":"")+'" data-ph="'+x.id+'">'+x.name+'</button>';
+  }).join("");
+  var dChips=p.days.map(function(x,i){
+    return '<button class="chip '+(i===st.day?"on":"")+'" data-day="'+i+'">'+x.n+'</button>';
+  }).join("");
+  return header+
+    '<div class="chips">'+pChips+'</div>'+
+    '<div class="card"><h3>'+p.name+'</h3><span class="tag">'+p.sub+'</span><p class="note">'+p.desc+'</p></div>'+
+    '<div class="chips">'+dChips+'</div>'+
+    '<h2>Calentamiento (6 min)</h2><div class="card">'+renderPrepList(WARM,"w")+'</div>'+
+    '<h2>'+d.n+'</h2><div class="card">'+renderExList(d.ex,"e",false)+'</div>'+
+    '<h2>Estiramiento (6 min)</h2><div class="card">'+renderPrepList(COOL,"c")+'</div>'+
+    '<button class="main" id="finish">Terminar y guardar sesión</button>'+
+    '<p class="note">Se guarda en tu historial y en Samsung Health (vía Health Connect). Sesiones guardadas: '+st.log.length+'</p>';
 }
 
 function dayTotals(){
-  const t=today();
-  const it=st.food.filter(f=>new Date(f.time).toDateString()===t);
-  return{it,kcal:it.reduce((a,f)=>a+f.kcal,0),p:it.reduce((a,f)=>a+(f.protein||0),0)};
+  var t=today();
+  var it=st.food.filter(function(f){return new Date(f.time).toDateString()===t;});
+  return{
+    it:it,
+    kcal:it.reduce(function(a,f){return a+f.kcal;},0),
+    p:it.reduce(function(a,f){return a+(f.protein||0);},0)
+  };
 }
 
 function vFood(){
-  const T=dayTotals(),r=draft.res;
-  return `<h1>Comida</h1>
-  <div class="card"><div class="big">${Math.round(T.kcal)} kcal</div><span class="note">hoy · ${Math.round(T.p)} g de proteína · ${T.it.length} registros</span></div>
-  <div class="card"><b>Registrar comida</b>
-  <p><input type="file" id="photo" accept="image/*"></p>
-  ${draft.img?`<img class="prev" src="${draft.img.url}">`:""}
-  <p><textarea id="ftxt" rows="3" placeholder="Ej: 2 tacos de pastor con piña, agua de jamaica">${esc(draft.text)}</textarea></p>
-  <button class="main" id="estimate" ${draft.busy?"disabled":""}>${draft.busy?"Calculando con Gemini…":"Estimar calorías con IA"}</button></div>
-  ${r?`<div class="card"><h3>${esc(r.name)}</h3><p>Aprox. <input type="number" id="rk" value="${Math.round(r.kcal)}" style="width:110px"> kcal</p>
-  <p class="note">Proteína ${r.protein||"?"} g · Carbs ${r.carbs||"?"} g · Grasa ${r.fat||"?"} g</p><p class="note">${esc(r.notes||"")}</p>
-  <button class="main" id="savefood">Guardar comida</button></div>`:""}
-  <h2>Hoy</h2><div class="card">${T.it.length?T.it.map(f=>`<div class="row"><div style="flex:1"><b>${esc(f.name)}</b><br><span class="note">${new Date(f.time).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"})}</span></div><b>${Math.round(f.kcal)}</b></div>`).join(""):'<span class="note">Aún no registras nada hoy.</span>'}</div>`;
+  var T=dayTotals(),r=draft.res;
+  var resHtml="";
+  if(r){
+    resHtml='<div class="card"><h3>'+esc(r.name)+'</h3>'+
+      '<p>Aprox. <input type="number" id="rk" value="'+Math.round(r.kcal)+'" style="width:110px"> kcal</p>'+
+      '<p class="note">Proteína '+(r.protein||"?")+' g · Carbs '+(r.carbs||"?")+' g · Grasa '+(r.fat||"?")+' g</p>'+
+      '<p class="note">'+esc(r.notes||"")+'</p>'+
+      '<button class="main" id="savefood">Guardar comida</button></div>';
+  }
+  var listHtml=T.it.length?T.it.map(function(f){
+    return '<div class="row"><div style="flex:1"><b>'+esc(f.name)+'</b><br><span class="note">'+new Date(f.time).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"})+'</span></div><b>'+Math.round(f.kcal)+'</b></div>';
+  }).join(""):'<span class="note">Aún no registras nada hoy.</span>';
+
+  return '<h1>Comida</h1>'+
+    '<div class="card"><div class="big">'+Math.round(T.kcal)+' kcal</div><span class="note">hoy · '+Math.round(T.p)+' g de proteína · '+T.it.length+' registros</span></div>'+
+    '<div class="card"><b>Registrar comida</b>'+
+    '<p><input type="file" id="photo" accept="image/*"></p>'+
+    (draft.img?'<img class="prev" src="'+draft.img.url+'">':"")+
+    '<p><textarea id="ftxt" rows="3" placeholder="Ej: 2 tacos de pastor con piña, agua de jamaica">'+esc(draft.text)+'</textarea></p>'+
+    '<button class="main" id="estimate" '+(draft.busy?"disabled":"")+'>'+(draft.busy?"Calculando con Gemini…":"Estimar calorías con IA")+'</button></div>'+
+    resHtml+
+    '<h2>Hoy</h2><div class="card">'+listHtml+'</div>';
 }
 
 function vSet(){
-  const c=st.cloud||{};
-  const extra=(typeof setExtra==="function")?setExtra():"";
-  return `<h1>Ajustes</h1>
-  <div class="card">
-    <b>☁️ Sincronizar Celular y Tablet (Cuenta)</b>
-    <p class="note">Inicia sesión con tu correo y contraseña en ambos dispositivos para sincronizar rutinas, Moon Cycle, comidas y medidas.</p>
-    ${c.uid?`
-      <p><span class="tag">Conectada: ${esc(c.email)}</span></p>
-      <p class="note">Última sincronización: ${c.lastSync?new Date(c.lastSync).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"}):"pendiente"}</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-        <button class="main" id="sync_now" style="flex:1;margin-top:0">Sincronizar ahora</button>
-        <button class="alt" id="copy_cfg">Copiar config para tablet</button>
-        <button class="alt" id="logout_cloud">Cerrar sesión</button>
-      </div>
-    `:`
-      <p><input type="email" id="c_email" placeholder="Tu correo electrónico" value="${esc(c.email)}"></p>
-      <p><input type="password" id="c_pass" placeholder="Contraseña (mín. 6 caracteres)"></p>
-      <div style="display:flex;gap:8px">
-        <button class="main" id="login_cloud" style="flex:1;margin-top:0">Iniciar sesión</button>
-        <button class="alt" id="signup_cloud">Crear cuenta</button>
-      </div>
-      <details style="margin-top:10px">
-        <summary class="note" style="cursor:pointer">Configuración de Firebase (solo 1 vez o pegar código)</summary>
-        <p class="note" style="margin-top:6px">1. Crea un proyecto gratis en <b>console.firebase.google.com</b>.<br>2. Activa <b>Authentication › Correo/contraseña</b> y <b>Firestore Database</b>.<br>3. Pega aquí tu Web API Key y Project ID (o pega el código copiado desde tu otro dispositivo):</p>
-        <p><input type="text" id="fb_key" placeholder="Firebase Web API Key (AIza…)" value="${esc(c.apiKey)}"></p>
-        <p><input type="text" id="fb_proj" placeholder="Firebase Project ID (ej: trainer-lucia)" value="${esc(c.projectId)}"></p>
-        <button class="alt" id="paste_cfg">Pegar código de configuración</button>
-      </details>
-    `}
-  </div>
-  <div class="card"><b>API de IA (Google AI Studio · Gemini)</b>
-  <p class="note">Obtén tu clave gratis en <b>aistudio.google.com</b> (empieza con <code>AIza…</code>). Se sincroniza con tu cuenta.</p>
-  <p><input type="password" id="key" placeholder="AIzaSy…" value="${esc(st.apiKey)}"></p>
-  <p><input type="text" id="model" value="${esc(st.model)}"></p></div>
-  <div class="card"><b>Samsung Health (Health Connect)</b>
-  <p class="note">Estado: ${st.hc.available?(st.hc.granted?"conectado ✓":"disponible, falta permiso"):"no disponible (¿estás en el APK?)"}</p>
-  <button class="alt" id="hcc">Conectar y dar permisos</button>
-  <p class="note">En Samsung Health: Ajustes › Health Connect › permisos, y permite leer Nutrición y Ejercicio desde esta app.</p></div>
-  ${extra}
-  <div class="card"><b>Datos</b><p><button class="alt" id="exp">Copiar historial (JSON)</button></p></div>`;
+  var c=st.cloud||{};
+  var extra=(typeof setExtra==="function")?setExtra():"";
+  var cloudHtml="";
+  if(c.uid){
+    cloudHtml='<p><span class="tag">Conectada: '+esc(c.email)+'</span></p>'+
+      '<p class="note">Última sincronización: '+(c.lastSync?new Date(c.lastSync).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"}):"pendiente")+'</p>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'+
+        '<button class="main" id="sync_now" style="flex:1;margin-top:0">Sincronizar ahora</button>'+
+        '<button class="alt" id="copy_cfg">Copiar config para tablet</button>'+
+        '<button class="alt" id="logout_cloud">Cerrar sesión</button>'+
+      '</div>';
+  }else{
+    cloudHtml='<p><input type="email" id="c_email" placeholder="Tu correo electrónico" value="'+esc(c.email)+'"></p>'+
+      '<p><input type="password" id="c_pass" placeholder="Contraseña (mín. 6 caracteres)"></p>'+
+      '<div style="display:flex;gap:8px">'+
+        '<button class="main" id="login_cloud" style="flex:1;margin-top:0">Iniciar sesión</button>'+
+        '<button class="alt" id="signup_cloud">Crear cuenta</button>'+
+      '</div>'+
+      '<details style="margin-top:10px">'+
+        '<summary class="note" style="cursor:pointer">Configuración de Firebase (solo 1 vez o pegar código)</summary>'+
+        '<p class="note" style="margin-top:6px">1. Crea un proyecto gratis en <b>console.firebase.google.com</b>.<br>2. Activa <b>Authentication › Correo/contraseña</b> y <b>Firestore Database</b>.<br>3. Pega aquí tu Web API Key y Project ID (o pega el código copiado desde tu otro dispositivo):</p>'+
+        '<p><input type="text" id="fb_key" placeholder="Firebase Web API Key (AIza…)" value="'+esc(c.apiKey)+'"></p>'+
+        '<p><input type="text" id="fb_proj" placeholder="Firebase Project ID (ej: trainer-lucia)" value="'+esc(c.projectId)+'"></p>'+
+        '<button class="alt" id="paste_cfg">Pegar código de configuración</button>'+
+      '</details>';
+  }
+
+  return '<h1>Ajustes</h1>'+
+    '<div class="card"><b>☁️ Sincronizar Celular y Tablet (Cuenta)</b>'+
+    '<p class="note">Inicia sesión con tu correo y contraseña en ambos dispositivos para sincronizar rutinas, Moon Cycle, comidas y medidas.</p>'+
+    cloudHtml+'</div>'+
+    '<div class="card"><b>API de IA (Google AI Studio · Gemini)</b>'+
+    '<p class="note">Obtén tu clave gratis en <b>aistudio.google.com</b> (empieza con <code>AIza…</code>). Se sincroniza con tu cuenta.</p>'+
+    '<p><input type="password" id="key" placeholder="AIzaSy…" value="'+esc(st.apiKey)+'"></p>'+
+    '<p><input type="text" id="model" value="'+esc(st.model)+'"></p></div>'+
+    '<div class="card"><b>Samsung Health (Health Connect)</b>'+
+    '<p class="note">Estado: '+(st.hc.available?(st.hc.granted?"conectado ✓":"disponible, falta permiso"):"no disponible (¿estás en el APK?)")+'</p>'+
+    '<button class="alt" id="hcc">Conectar y dar permisos</button>'+
+    '<p class="note">En Samsung Health: Ajustes › Health Connect › permisos, y permite leer Nutrición y Ejercicio desde esta app.</p></div>'+
+    extra+
+    '<div class="card"><b>Datos</b><p><button class="alt" id="exp">Copiar historial (JSON)</button></p></div>';
 }
 
 /* ===== LÓGICA ===== */
-async function hcStatus(){const h=HB();if(!h)return;try{st.hc=await h.status()}catch(e){}render()}
+async function hcStatus(){var h=HB();if(!h)return;try{st.hc=await h.status();}catch(e){}render();}
 function shrink(file){
-  return new Promise((ok,no)=>{
-    const im=new Image(),u=URL.createObjectURL(file);
-    im.onload=()=>{
-      const k=Math.min(1,1024/Math.max(im.width,im.height)),c=document.createElement("canvas");
+  return new Promise(function(ok,no){
+    var im=new Image(),u=URL.createObjectURL(file);
+    im.onload=function(){
+      var k=Math.min(1,1024/Math.max(im.width,im.height)),c=document.createElement("canvas");
       c.width=im.width*k;c.height=im.height*k;
       c.getContext("2d").drawImage(im,0,0,c.width,c.height);
-      const url=c.toDataURL("image/jpeg",.8);
-      ok({url,b64:url.split(",")[1]});
+      var url=c.toDataURL("image/jpeg",.8);
+      ok({url:url,b64:url.split(",")[1]});
     };
     im.onerror=no;im.src=u;
   });
@@ -666,85 +705,87 @@ async function estimate(){
   if(!st.apiKey)return toast("Pon tu API key de Google AI Studio en Ajustes");
   if(!draft.img&&!draft.text.trim())return toast("Agrega foto o texto");
   draft.busy=true;render();
-  const parts=[];
+  var parts=[];
   if(draft.img)parts.push({inline_data:{mime_type:"image/jpeg",data:draft.img.b64}});
   parts.push({text:"Comida: "+(draft.text||"(solo foto)")+"\nEstima las calorías de esta comida/porción. Responde SOLO con un JSON válido: {\"name\":string corto,\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"notes\":string con supuestos de porción}. Es una estimación aproximada; en México asume porciones típicas."});
   try{
-    const mdl=encodeURIComponent(st.model||"gemini-2.5-flash");
-    const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+mdl+":generateContent?key="+encodeURIComponent(st.apiKey),{
+    var mdl=encodeURIComponent(st.model||"gemini-2.5-flash");
+    var r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+mdl+":generateContent?key="+encodeURIComponent(st.apiKey),{
       method:"POST",
       headers:{"content-type":"application/json"},
-      body:JSON.stringify({contents:[{parts}],generationConfig:{responseMimeType:"application/json",temperature:0.2}})
+      body:JSON.stringify({contents:[{parts:parts}],generationConfig:{responseMimeType:"application/json",temperature:0.2}})
     });
-    const j=await r.json();
-    if(!r.ok)throw new Error((j.error && j.error.message) || r.status);
-    const c0=j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts;
-    const raw=(c0||[]).map(p=>p.text||"").join("");
-    const t=raw.replace(/```json|```/g,"").trim();
+    var j=await r.json();
+    if(!r.ok)throw new Error((j.error&&j.error.message)||r.status);
+    var c0=j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts;
+    var raw=(c0||[]).map(function(p){return p.text||"";}).join("");
+    var t=raw.replace(/```json|```/g,"").trim();
     draft.res=JSON.parse(t.slice(t.indexOf("{"),t.lastIndexOf("}")+1));
-  }catch(e){toast("Error IA: "+e.message)}
+  }catch(e){toast("Error IA: "+e.message);}
   draft.busy=false;render();
 }
 
 async function saveFood(){
-  const r=draft.res,kcal=+$("#rk").value||r.kcal,item={name:r.name,kcal,protein:r.protein,carbs:r.carbs,fat:r.fat,time:Date.now()};
-  st.food.push(item);let msg="Comida guardada";
-  const h=HB();if(h&&st.hc.granted){try{await h.writeNutrition(item);msg+=" y enviada a Samsung Health"}catch(e){msg+=" (no se pudo enviar a Health Connect)"}}
+  var r=draft.res,kcal=+$("#rk").value||r.kcal,item={name:r.name,kcal:kcal,protein:r.protein,carbs:r.carbs,fat:r.fat,time:Date.now()};
+  st.food.push(item);var msg="Comida guardada";
+  var h=HB();if(h&&st.hc.granted){try{await h.writeNutrition(item);msg+=" y enviada a Samsung Health";}catch(e){msg+=" (no se pudo enviar a Health Connect)";}}
   draft={img:null,text:"",res:null,busy:false};toast(msg);render();
 }
 
 async function finish(){
   if(!st.sess.start)return toast("Marca algo antes de terminar");
-  let s,msg="Sesión guardada";
-  const getM=n=>(typeof info==="function")?info(n).m:[];
+  var s,msg="Sesión guardada";
+  function getM(n){return(typeof info==="function")?info(n).m:[];}
   if(st.moonMode){
-    const md=MOON_DAYS[st.moonDay]||MOON_DAYS[0];
-    s={title:"🌙 Moon Cycle · "+md.n,start:st.sess.start,end:Date.now(),moon:true,muscles:[...new Set(md.ex.flatMap(e=>getM(e.n)))]};
+    var md=MOON_DAYS[st.moonDay]||MOON_DAYS[0];
+    var mMus=[].concat.apply([],md.ex.map(function(e){return getM(e.n);}));
+    s={title:"🌙 Moon Cycle · "+md.n,start:st.sess.start,end:Date.now(),moon:true,muscles:Array.from(new Set(mMus))};
     st.log.push(s);
     if(st.moonDay<MOON_DAYS.length-1)st.moonDay++;else st.moonDay=0;
   }else{
-    const p=PHASES.find(x=>x.id===st.phase)||PHASES[0],d=p.days[st.day]||p.days[0];
-    s={title:p.name+" · "+d.n,start:st.sess.start,end:Date.now(),muscles:[...new Set(d.ex.flatMap(e=>getM(e.n)))]};
+    var p=PHASES.find(function(x){return x.id===st.phase;})||PHASES[0],d=p.days[st.day]||p.days[0];
+    var dMus=[].concat.apply([],d.ex.map(function(e){return getM(e.n);}));
+    s={title:p.name+" · "+d.n,start:st.sess.start,end:Date.now(),muscles:Array.from(new Set(dMus))};
     st.log.push(s);
     if(st.day<p.days.length-1)st.day++;else st.day=0;
   }
-  const h=HB();if(h&&st.hc.granted){try{await h.writeWorkout(s);msg+=" y enviada a Samsung Health"}catch(e){msg+=" (no se pudo enviar a Health Connect)"}}
+  var h=HB();if(h&&st.hc.granted){try{await h.writeWorkout(s);msg+=" y enviada a Samsung Health";}catch(e){msg+=" (no se pudo enviar a Health Connect)";}}
   st.sess={checks:{},sets:{},start:null};
   toast(msg);render();
 }
 
-document.addEventListener("click",async e=>{
-  const t=e.target.closest("button");if(!t)return;
-  if(t.dataset.v){st.view=t.dataset.v;render();if(st.view==="set")hcStatus()}
-  else if(t.id==="toggle_moon"||t.id==="exit_moon"){st.moonMode=!st.moonMode;st.sess={checks:{},sets:{},start:null};st.openEx=null;render()}
-  else if(t.dataset.mday!==undefined){st.moonDay=+t.dataset.mday;st.sess={checks:{},sets:{},start:null};st.openEx=null;render()}
-  else if(t.dataset.ph){st.phase=+t.dataset.ph;st.day=0;st.sess={checks:{},sets:{},start:null};st.openEx=null;render()}
-  else if(t.dataset.day){st.day=+t.dataset.day;st.sess={checks:{},sets:{},start:null};st.openEx=null;render()}
-  else if(t.dataset.set){const k=+t.dataset.k,cur=st.sess.sets[t.dataset.set]||0;st.sess.sets[t.dataset.set]=cur===k?k-1:k;st.sess.start=st.sess.start||Date.now();render()}
+document.addEventListener("click",async function(e){
+  var t=e.target.closest("button");if(!t)return;
+  if(t.dataset.v){st.view=t.dataset.v;render();if(st.view==="set")hcStatus();}
+  else if(t.id==="toggle_moon"||t.id==="exit_moon"){st.moonMode=!st.moonMode;st.sess={checks:{},sets:{},start:null};st.openEx=null;render();}
+  else if(t.dataset.mday!==undefined){st.moonDay=+t.dataset.mday;st.sess={checks:{},sets:{},start:null};st.openEx=null;render();}
+  else if(t.dataset.ph){st.phase=+t.dataset.ph;st.day=0;st.sess={checks:{},sets:{},start:null};st.openEx=null;render();}
+  else if(t.dataset.day){st.day=+t.dataset.day;st.sess={checks:{},sets:{},start:null};st.openEx=null;render();}
+  else if(t.dataset.set){var k=+t.dataset.k,cur=st.sess.sets[t.dataset.set]||0;st.sess.sets[t.dataset.set]=cur===k?k-1:k;st.sess.start=st.sess.start||Date.now();render();}
   else if(t.id==="finish")finish();
   else if(t.id==="estimate")estimate();
   else if(t.id==="savefood")saveFood();
   else if(t.id==="login_cloud")cloudAuth("login");
   else if(t.id==="signup_cloud")cloudAuth("signup");
   else if(t.id==="sync_now")cloudPull(false);
-  else if(t.id==="logout_cloud"){st.cloud={apiKey:st.cloud.apiKey,projectId:st.cloud.projectId,email:"",uid:"",idToken:"",refreshToken:"",lastSync:0};save(true);render();toast("Sesión cerrada")}
-  else if(t.id==="copy_cfg"){try{await navigator.clipboard.writeText(JSON.stringify({apiKey:st.cloud.apiKey,projectId:st.cloud.projectId,email:st.cloud.email}));toast("Código copiado. Pégalo en tu tablet en Ajustes")}catch(x){toast("No se pudo copiar")}}
-  else if(t.id==="paste_cfg"){try{const txt=await navigator.clipboard.readText();const o=JSON.parse(txt);if(o.apiKey&&o.projectId){st.cloud.apiKey=o.apiKey;st.cloud.projectId=o.projectId;if(o.email)st.cloud.email=o.email;save(true);render();toast("Configuración pegada ✓")}else toast("Código inválido")}catch(x){toast("Copia el código en tu otro dispositivo primero")}}
-  else if(t.id==="hcc"){const h=HB();if(!h)return toast("Solo funciona dentro del APK");try{st.hc=await h.requestAccess()}catch(x){toast("Permiso cancelado")}render()}
-  else if(t.id==="exp"){try{await navigator.clipboard.writeText(JSON.stringify({log:st.log,food:st.food,meas:st.meas}));toast("Copiado")}catch(x){toast("No se pudo copiar")}}
+  else if(t.id==="logout_cloud"){st.cloud={apiKey:st.cloud.apiKey,projectId:st.cloud.projectId,email:"",uid:"",idToken:"",refreshToken:"",lastSync:0};save(true);render();toast("Sesión cerrada");}
+  else if(t.id==="copy_cfg"){try{await navigator.clipboard.writeText(JSON.stringify({apiKey:st.cloud.apiKey,projectId:st.cloud.projectId,email:st.cloud.email}));toast("Código copiado. Pégalo en tu tablet en Ajustes");}catch(x){toast("No se pudo copiar");}}
+  else if(t.id==="paste_cfg"){try{var txt=await navigator.clipboard.readText();var o=JSON.parse(txt);if(o.apiKey&&o.projectId){st.cloud.apiKey=o.apiKey;st.cloud.projectId=o.projectId;if(o.email)st.cloud.email=o.email;save(true);render();toast("Configuración pegada ✓");}else toast("Código inválido");}catch(x){toast("Copia el código en tu otro dispositivo primero");}}
+  else if(t.id==="hcc"){var h=HB();if(!h)return toast("Solo funciona dentro del APK");try{st.hc=await h.requestAccess();}catch(x){toast("Permiso cancelado");}render();}
+  else if(t.id==="exp"){try{await navigator.clipboard.writeText(JSON.stringify({log:st.log,food:st.food,meas:st.meas}));toast("Copiado");}catch(x){toast("No se pudo copiar");}}
 });
-document.addEventListener("change",async e=>{
-  const t=e.target;
-  if(t.dataset.ck){st.sess.checks[t.dataset.ck]=t.checked;st.sess.start=st.sess.start||Date.now();save()}
-  else if(t.id==="photo"&&t.files[0]){draft.img=await shrink(t.files[0]);draft.res=null;render()}
-  else if(t.id==="key"){st.apiKey=t.value.trim();save()}
-  else if(t.id==="model"){st.model=t.value.trim();save()}
-  else if(t.id==="fb_key"){st.cloud.apiKey=t.value.trim();save(true)}
-  else if(t.id==="fb_proj"){st.cloud.projectId=t.value.trim();save(true)}
+document.addEventListener("change",async function(e){
+  var t=e.target;
+  if(t.dataset.ck){st.sess.checks[t.dataset.ck]=t.checked;st.sess.start=st.sess.start||Date.now();save();}
+  else if(t.id==="photo"&&t.files[0]){draft.img=await shrink(t.files[0]);draft.res=null;render();}
+  else if(t.id==="key"){st.apiKey=t.value.trim();save();}
+  else if(t.id==="model"){st.model=t.value.trim();save();}
+  else if(t.id==="fb_key"){st.cloud.apiKey=t.value.trim();save(true);}
+  else if(t.id==="fb_proj"){st.cloud.projectId=t.value.trim();save(true);}
 });
-document.addEventListener("input",e=>{if(e.target.id==="ftxt")draft.text=e.target.value});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden && st.cloud && st.cloud.uid)cloudPull(true)});
-render();hcStatus();if(st.cloud && st.cloud.uid)cloudPull(true);
+document.addEventListener("input",function(e){if(e.target.id==="ftxt")draft.text=e.target.value;});
+document.addEventListener("visibilitychange",function(){if(!document.hidden&&st.cloud&&st.cloud.uid)cloudPull(true);});
+render();hcStatus();if(st.cloud&&st.cloud.uid)cloudPull(true);
 </script>
 </body>
 </html>
