@@ -1,3 +1,7 @@
+var HB = window.HB = function(){
+  return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.HealthBridge;
+};
+
 /* ===== Ejercicio / Estiramiento / Calentamiento → patrón de animación + músculos ===== */
 const MAP=[
   [/círculos de cadera/i,"hipcircles",["glúteos","core"]],
@@ -261,7 +265,7 @@ async function scheduleAll(){
   try{
     const p=await LN.requestPermissions();if(p.display!=="granted")return toast("Permite las notificaciones en Android");
     await LN.cancel({notifications:[1,2,3,4,5,6,7,20].map(id=>({id}))});const N=[],n=st.notif;
-    if(n.w.on){const[h,m]=n.w.t.split(":").map(Number);n.w.d.forEach(d=>N.push({id:d+1,title:"Hora de entrenar 🌸",body:"Tu sesión de hoy te espera. ¡Cuida tu racha!",schedule:{on:{weekday:d+1,hour:h,minute:m},allowWhileIdle:true}}))}
+    if(n.w.on){const[h,m]=n.w.t.split(":").map(Number);n.w.d.forEach(d=>N.push({id:d+1,title:"Hora de entrenar 💪",body:"Tu sesión de hoy te espera. ¡Cuida tu racha!",schedule:{on:{weekday:d+1,hour:h,minute:m},allowWhileIdle:true}}))}
     if(n.f.on){const[h,m]=n.f.t.split(":").map(Number);N.push({id:20,title:"Registra tu comida 🍽️",body:"Sube una foto y calcula tus calorías.",schedule:{on:{hour:h,minute:m},allowWhileIdle:true}})}
     if(N.length)await LN.schedule({notifications:N});toast("Recordatorios guardados");
   }catch(e){toast("No se pudo programar: "+e.message)}
