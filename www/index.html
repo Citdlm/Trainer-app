@@ -243,7 +243,7 @@ var PHASE_THEMES={
   },
   moon:{
     light:{bg:"#f8eff2",card:"#fdf8fa",sage:"#d48398",sageD:"#b65f77",line:"#e8d3da"},
-    dark:{bg:"#261b20",card:"#33242b",sage:"#c47489",sageD:"#e59db0",line:"#4d3741"},
+    dark:{bg:"#261b20",card:"#32242b",sage:"#c47489",sageD:"#e59db0",line:"#4d3741"},
     quote:"Escuchar y cuidar tu cuerpo también es entrenar con inteligencia."
   }
 };
@@ -596,11 +596,11 @@ function save(skipCloud){
     syncTimer=setTimeout(function(){cloudPush(true);},1500);
   }
 }
-function toast(m){
+function toast(m,ms){
   var t=$("#toast");if(!t)return;
   t.textContent=m;t.style.display="block";
   clearTimeout(toast.t);
-  toast.t=setTimeout(function(){t.style.display="none";},3400);
+  toast.t=setTimeout(function(){t.style.display="none";},ms||4200);
 }
 function today(){return new Date().toDateString();}
 function esc(s){
@@ -1187,12 +1187,15 @@ function vFood(){
   var listHtml=T.it.length?T.it.map(function(f){
     var cObj=getMealCatObj(f.mealCat);
     var starred=isFavoriteFood(f.name);
+    var hcMark=f.hcSynced?' · <span style="color:var(--sageD)">✓ SH</span>':"";
     return '<div class="row" style="align-items:center">'+
-      '<div style="flex:1"><b>'+esc(f.name)+'</b> <span class="tag">'+cObj.ico+' '+esc(cObj.name)+'</span><br><span class="note">'+new Date(f.time).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"})+'</span></div>'+
+      '<div style="flex:1"><b>'+esc(f.name)+'</b> <span class="tag">'+cObj.ico+' '+esc(cObj.name)+'</span><br><span class="note">'+new Date(f.time).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"})+hcMark+'</span></div>'+
       '<b>'+Math.round(f.kcal)+' kcal</b>'+
       '<button class="star-btn" data-togfav="'+f.time+'" title="Guardar en favoritas">'+(starred?"⭐":"☆")+'</button>'+
     '</div>';
   }).join(""):'<span class="note">Aún no registras nada hoy.</span>';
+
+  var syncFoodBtn=(HB()&&T.it.length)?'<button class="alt" id="sync_food_hc" style="padding:5px 10px;font-size:.82rem">↻ Sincronizar con Samsung Health</button>':"";
 
   return '<h1>Comida</h1>'+
     '<div class="card"><div class="big">'+Math.round(T.kcal)+' kcal</div><span class="note">hoy · '+Math.round(T.p)+' g de proteína · '+T.it.length+' registros</span></div>'+
@@ -1206,7 +1209,7 @@ function vFood(){
     '<p><textarea id="ftxt" rows="3" placeholder="Ej: 2 tacos de pastor con piña, agua de jamaica">'+esc(draft.text)+'</textarea></p>'+
     '<button class="main" id="estimate" '+(draft.busy?"disabled":"")+'>'+(draft.busy?"Calculando con Gemini…":"Estimar calorías con IA")+'</button></div>'+
     resHtml+
-    '<h2>Hoy</h2><div class="card">'+listHtml+'</div>';
+    '<div class="card-head" style="margin-top:1.2em"><h2 style="margin:0">Hoy</h2>'+syncFoodBtn+'</div><div class="card">'+listHtml+'</div>';
 }
 
 function vSet(){
@@ -1315,19 +1318,72 @@ async function estimate(){
   draft.busy=false;render();
 }
 
+function buildHcNutritionPayload(item){
+  var now=Number(item.time)||Date.now();
+  var kcal=Number(item.kcal)||0;
+  return Object.assign({},item,{
+    name:String(item.name||"Comida"),
+    title:String(item.name||"Comida"),
+    kcal:kcal,
+    calories:kcal,
+    protein:Number(item.protein)||0,
+    carbs:Number(item.carbs)||0,
+    fat:Number(item.fat)||0,
+    mealType:Number(item.mealType)||4,
+    time:now,
+    start:now,
+    end:now+60000
+  });
+}
+
 async function logFoodItem(item,labelCat){
   st.food.push(item);
   var msg="Guardado en "+labelCat;
   var h=HB();
-  if(h&&st.hc.granted){
-    try{
-      await h.writeNutrition(item);
-      msg+=" y enviado a Samsung Health";
-    }catch(e){
-      msg+=" (no se pudo enviar a Health Connect)";
+  if(h){
+    if(!st.hc.granted&&h.status){
+      try{st.hc=await h.status();}catch(e){}
+    }
+    if(st.hc.granted){
+      try{
+        await h.writeNutrition(buildHcNutritionPayload(item));
+        item.hcSynced=true;
+        msg+=" · Samsung Health ✓";
+      }catch(e){
+        var errTxt=(e&&e.message)?e.message:String(e||"error");
+        msg+=" · Error HC: "+errTxt;
+      }
+    }else{
+      msg+=" · Health Connect sin permiso";
     }
   }
   return msg;
+}
+
+async function syncTodayFoodToHc(){
+  var h=HB();
+  if(!h)return toast("Solo funciona dentro del APK");
+  if(!st.hc.granted&&h.status){
+    try{st.hc=await h.status();}catch(e){}
+  }
+  if(!st.hc.granted)return toast("Activa los permisos en Ajustes primero");
+  var t=today();
+  var items=st.food.filter(function(f){return new Date(f.time).toDateString()===t&&!f.hcSynced;});
+  if(!items.length)items=st.food.filter(function(f){return new Date(f.time).toDateString()===t;});
+  if(!items.length)return toast("No hay comidas registradas hoy");
+  var okCount=0,lastErr="";
+  for(var i=0;i<items.length;i++){
+    try{
+      await h.writeNutrition(buildHcNutritionPayload(items[i]));
+      items[i].hcSynced=true;
+      okCount++;
+    }catch(e){
+      lastErr=(e&&e.message)?e.message:String(e||"error");
+    }
+  }
+  render();
+  if(lastErr)toast("Enviados: "+okCount+"/"+items.length+" · Error HC: "+lastErr,8000);
+  else toast("✓ "+okCount+" comida(s) enviadas a Health Connect");
 }
 
 function addFavoriteObj(item){
@@ -1349,9 +1405,9 @@ async function saveFood(alsoFav){
   var item={
     name:r.name,
     kcal:kcal,
-    protein:r.protein,
-    carbs:r.carbs,
-    fat:r.fat,
+    protein:Number(r.protein)||0,
+    carbs:Number(r.carbs)||0,
+    fat:Number(r.fat)||0,
     mealCat:catObj.id,
     mealCategory:catObj.name,
     mealType:catObj.hcType,
@@ -1361,7 +1417,7 @@ async function saveFood(alsoFav){
   var msg=await logFoodItem(item,catObj.name);
   if(alsoFav)msg+=" · ⭐ Favorita";
   draft={cat:defaultMealCat(),img:null,text:"",res:null,busy:false};
-  toast(msg);render();
+  toast(msg,msg.indexOf("Error HC")!==-1?8000:4200);render();
 }
 
 async function repeatFavorite(favId){
@@ -1371,16 +1427,16 @@ async function repeatFavorite(favId){
   var item={
     name:fav.name,
     kcal:fav.kcal,
-    protein:fav.protein,
-    carbs:fav.carbs,
-    fat:fav.fat,
+    protein:Number(fav.protein)||0,
+    carbs:Number(fav.carbs)||0,
+    fat:Number(fav.fat)||0,
     mealCat:catObj.id,
     mealCategory:catObj.name,
     mealType:catObj.hcType,
     time:Date.now()
   };
   var msg=await logFoodItem(item,catObj.name);
-  toast("⭐ "+msg);render();
+  toast("⭐ "+msg,msg.indexOf("Error HC")!==-1?8000:4200);render();
 }
 
 async function finish(){
@@ -1507,6 +1563,7 @@ document.addEventListener("click",async function(e){
       render();
     }
   }
+  else if(t.id==="sync_food_hc")syncTodayFoodToHc();
   else if(t.id==="edit_ai"){aiEditing=true;render();}
   else if(t.id==="save_ai"||t.id==="lock_ai"){lockAiSettings();}
   else if(t.id==="toggle_moon"||t.id==="exit_moon"){st.moonMode=!st.moonMode;st.sess={checks:{},sets:{},start:null};st.openEx=null;render();}
