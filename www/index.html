@@ -134,6 +134,11 @@ img.prev{max-width:100%;border-radius:12px;margin-top:8px}
   margin-top:10px;padding:10px;border-radius:12px;background:var(--bg);
   border:1px solid var(--line);
 }
+.ai-mod-box{
+  margin-top:10px;padding:10px;border-radius:12px;
+  background:rgba(138,164,124,.12);border:1px dashed var(--sageD);
+}
+.ai-mod-row{display:flex;gap:6px;margin-top:6px;align-items:center}
 .portion-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center}
 .p-chip{
   padding:6px 10px;border-radius:99px;border:1px solid var(--line);
@@ -148,7 +153,7 @@ img.prev{max-width:100%;border-radius:12px;margin-top:8px}
 }
 .mini-btn.danger{border-color:var(--sakuraD);color:var(--sakuraD)}
 .edit-food-box{
-  width:100%;padding:10px;border-radius:12px;background:var(--bg);
+  width:100%;padding:10px;border-radius:12px;background:var(--card);
   border:1.5px solid var(--sageD);margin:4px 0;
 }
 .macro-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
@@ -391,15 +396,20 @@ function calcGamification(){
   };
 }
 
-/* ===== CATEGORÍAS DE COMIDA (SAMSUNG HEALTH) ===== */
+/* ===== CATEGORÍAS DE COMIDA (ORDEN CRONOLÓGICO) ===== */
 var MEAL_CATS=[
   {id:"desayuno",name:"Desayuno",ico:"🌅",hcType:1},
-  {id:"almuerzo",name:"Almuerzo",ico:"☀️",hcType:2},
-  {id:"cena",name:"Cena",ico:"🌙",hcType:3},
   {id:"boc_manana",name:"Bocadillo/mañana",ico:"🌤️",hcType:4},
+  {id:"almuerzo",name:"Almuerzo",ico:"☀️",hcType:2},
   {id:"boc_tarde",name:"Bocadillo/tarde",ico:"⛅",hcType:4},
+  {id:"cena",name:"Cena",ico:"🌙",hcType:3},
   {id:"boc_noche",name:"Bocadillo/noche",ico:"🌒",hcType:4}
 ];
+
+function catOrderIndex(id){
+  var idx=MEAL_CATS.findIndex(function(c){return c.id===id;});
+  return idx===-1?99:idx;
+}
 
 function defaultMealCat(){
   var h=new Date().getHours();
@@ -618,10 +628,11 @@ var MOON_DAYS=[
 ];
 
 function $(s){return document.querySelector(s);}
-var foodTab="log"; // "log" = Registrar comida | "lookup" = Consultar calorías
-var draft={cat:defaultMealCat(),img:null,text:"",res:null,mult:1,busy:false};
-var lookup={cat:defaultMealCat(),img:null,text:"",res:null,mult:1,busy:false};
+var foodTab="log";
+var draft={cat:defaultMealCat(),img:null,text:"",res:null,mult:1,modText:"",busy:false,modBusy:false};
+var lookup={cat:defaultMealCat(),img:null,text:"",res:null,mult:1,modText:"",busy:false,modBusy:false};
 var editingFoodTime=null;
+var editDraft=null;
 var confirmDelTime=null;
 var syncTimer=null;
 
@@ -1167,6 +1178,10 @@ function vTrain(){
 function dayTotals(){
   var t=today();
   var it=st.food.filter(function(f){return new Date(f.time).toDateString()===t;});
+  it.sort(function(a,b){
+    var d=catOrderIndex(a.mealCat)-catOrderIndex(b.mealCat);
+    return d!==0?d:(a.time-b.time);
+  });
   var byCat={};
   MEAL_CATS.forEach(function(c){byCat[c.id]=0;});
   it.forEach(function(f){
@@ -1203,6 +1218,18 @@ function renderPortionSelector(mode,mult){
   '</div>';
 }
 
+function renderAiModBox(mode,obj){
+  var inId=mode==="lookup"?"l_mod_txt":"d_mod_txt";
+  var busy=!!obj.modBusy;
+  return '<div class="ai-mod-box">'+
+    '<b>✨ Agregar o quitar ingrediente con IA</b>'+
+    '<div class="ai-mod-row">'+
+      '<input type="text" id="'+inId+'" placeholder="Ej: agrégale 1 cda de chía, sin plátano…" value="'+esc(obj.modText||"")+'">'+
+      '<button type="button" class="alt" data-modres="'+mode+'" '+(busy?"disabled":"")+' style="white-space:nowrap">'+(busy?"Calculando…":"Recalcular")+'</button>'+
+    '</div>'+
+  '</div>';
+}
+
 function vFood(){
   var T=dayTotals(),r=draft.res;
   var selCat=getMealCatObj(draft.cat);
@@ -1233,6 +1260,7 @@ function vFood(){
         '<div class="big" id="l_live_kcal" style="margin:6px 0">'+lKcal+' kcal</div>'+
         '<p class="note" id="l_live_macros">Proteína '+lProt+' g · Carbs '+lCarbs+' g · Grasa '+lFat+' g</p>'+
         renderPortionSelector("lookup",lm)+
+        renderAiModBox("lookup",lookup)+
         (lr.notes?'<p class="note" style="margin-top:8px">'+esc(lr.notes)+'</p>':"")+
         '<div style="margin-top:10px">'+
           '<label class="note">Si decides añadir esta porción, elige dónde:</label>'+
@@ -1292,6 +1320,7 @@ function vFood(){
       resHtml='<div class="card"><h3>'+esc(r.name)+'</h3>'+
         '<p><span class="tag">'+selCat.ico+' '+esc(selCat.name)+'</span></p>'+
         renderPortionSelector("draft",dm)+
+        renderAiModBox("draft",draft)+
         '<p style="margin-top:10px">Total a guardar: <input type="number" id="rk" value="'+dKcal+'" style="width:110px"> kcal</p>'+
         '<p class="note" id="d_live_macros">Proteína '+dProt+' g · Carbs '+dCarbs+' g · Grasa '+dFat+' g</p>'+
         '<p class="note">'+esc(r.notes||"")+'</p>'+
@@ -1313,13 +1342,22 @@ function vFood(){
 
   var listHtml=T.it.length?T.it.map(function(f){
     var keyStr=String(f.time);
-    if(editingFoodTime===keyStr){
+    if(editingFoodTime===keyStr&&editDraft){
       var editCatOpts=MEAL_CATS.map(function(c){
-        return '<option value="'+c.id+'" '+((f.mealCat||"desayuno")===c.id?"selected":"")+'>'+c.ico+' '+esc(c.name)+'</option>';
+        return '<option value="'+c.id+'" '+(editDraft.mealCat===c.id?"selected":"")+'>'+c.ico+' '+esc(c.name)+'</option>';
       }).join("");
       return '<div class="row"><div class="edit-food-box">'+
-        '<b>✏️ Editar registro</b>'+
-        '<p style="margin:6px 0"><label class="note">Nombre</label><input type="text" id="ef_name" value="'+esc(f.name)+'"></p>'+
+        '<div class="card-head"><b>✏️ Editar entrada</b><span class="tag">'+Math.round(editDraft.kcal)+' kcal</span></div>'+
+        '<div class="ai-mod-box">'+
+          '<b>✨ Agregar o quitar ingredientes con IA</b>'+
+          '<span class="note" style="display:block">Ej: agrégale 1 cda de chía, ponle miel, quítale el plátano…</span>'+
+          '<div class="ai-mod-row">'+
+            '<input type="text" id="ef_ai_mod" placeholder="¿Qué le agregas o quitas?" value="'+esc(editDraft.modText)+'">'+
+            '<button type="button" class="main" id="ai_edit_food" '+(editDraft.busy?"disabled":"")+' style="width:auto;margin-top:0;padding:10px 12px;white-space:nowrap">'+(editDraft.busy?"Calculando…":"Recalcular")+'</button>'+
+          '</div>'+
+          (editDraft.modNote?'<p class="note" style="margin:6px 0 0;color:var(--sageD)">✓ '+esc(editDraft.modNote)+'</p>':"")+
+        '</div>'+
+        '<p style="margin:8px 0 4px"><label class="note">Nombre</label><input type="text" id="ef_name" value="'+esc(editDraft.name)+'"></p>'+
         '<p style="margin:6px 0"><label class="note">Categoría</label><select id="ef_cat">'+editCatOpts+'</select></p>'+
         '<div class="portion-chips" style="margin:6px 0">'+
           '<span class="note">Escalar porción:</span>'+
@@ -1329,11 +1367,11 @@ function vFood(){
           '<button type="button" class="p-chip" data-efscale="1.5">×1.5</button>'+
           '<button type="button" class="p-chip" data-efscale="2">×2</button>'+
         '</div>'+
-        '<p style="margin:6px 0"><label class="note">Calorías (kcal)</label><input type="number" id="ef_kcal" value="'+Math.round(f.kcal||0)+'"></p>'+
+        '<p style="margin:6px 0"><label class="note">Calorías (kcal)</label><input type="number" id="ef_kcal" value="'+Math.round(editDraft.kcal)+'"></p>'+
         '<div class="macro-grid">'+
-          '<div><label class="note">Prot (g)</label><input type="number" step="0.1" id="ef_prot" value="'+round1(f.protein||0)+'"></div>'+
-          '<div><label class="note">Carbs (g)</label><input type="number" step="0.1" id="ef_carbs" value="'+round1(f.carbs||0)+'"></div>'+
-          '<div><label class="note">Grasa (g)</label><input type="number" step="0.1" id="ef_fat" value="'+round1(f.fat||0)+'"></div>'+
+          '<div><label class="note">Prot (g)</label><input type="number" step="0.1" id="ef_prot" value="'+round1(editDraft.protein)+'"></div>'+
+          '<div><label class="note">Carbs (g)</label><input type="number" step="0.1" id="ef_carbs" value="'+round1(editDraft.carbs)+'"></div>'+
+          '<div><label class="note">Grasa (g)</label><input type="number" step="0.1" id="ef_fat" value="'+round1(editDraft.fat)+'"></div>'+
         '</div>'+
         '<div style="display:flex;gap:8px;margin-top:10px">'+
           '<button type="button" class="main" data-saveedit="'+keyStr+'" style="flex:1;margin-top:0;padding:10px">Guardar cambios</button>'+
@@ -1490,6 +1528,7 @@ async function estimate(){
     res.baseFat=Number(res.fat)||0;
     draft.res=res;
     draft.mult=1;
+    draft.modText="";
   }catch(e){
     toast("Error IA: "+e.message);
   }
@@ -1511,10 +1550,70 @@ async function consultCalories(){
     res.baseFat=Number(res.fat)||0;
     lookup.res=res;
     lookup.mult=1;
+    lookup.modText="";
   }catch(e){
     toast("Error IA: "+e.message);
   }
   lookup.busy=false;render();
+}
+
+async function aiModifyResult(mode){
+  var obj=mode==="lookup"?lookup:draft;
+  var r=obj.res;
+  if(!r)return;
+  if(!st.apiKey)return toast("Pon tu API key de Google AI Studio en Ajustes");
+  var mod=(obj.modText||"").trim();
+  if(!mod)return toast("Escribe qué quieres agregar o quitar (ej: agrégale chía)");
+  var m=Number(obj.mult)||1;
+  var curKcal=Math.round((r.baseKcal!=null?r.baseKcal:r.kcal)*m);
+  var curProt=round1((r.baseProtein!=null?r.baseProtein:r.protein)*m);
+  var curCarbs=round1((r.baseCarbs!=null?r.baseCarbs:r.carbs)*m);
+  var curFat=round1((r.baseFat!=null?r.baseFat:r.fat)*m);
+
+  obj.modBusy=true;render();
+  var prompt="Platillo actual: "+r.name+" ("+curKcal+" kcal, "+curProt+"g proteína, "+curCarbs+"g carbohidratos, "+curFat+"g grasa).\n"+
+    "Ajuste solicitado: "+mod+"\n"+
+    "Actualiza el nombre del platillo y recalcula las calorías y macronutrientes totales aplicando el ajuste (en México asume porción estándar si no se indica cantidad, por ejemplo 1 cucharada para semillas como chía). Responde SOLO con JSON válido: {\"name\":string corto actualizado,\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"notes\":string breve explicando el ajuste}.";
+  try{
+    var updated=await runGeminiQuery([{text:prompt}]);
+    updated.baseKcal=Number(updated.kcal)||0;
+    updated.baseProtein=Number(updated.protein)||0;
+    updated.baseCarbs=Number(updated.carbs)||0;
+    updated.baseFat=Number(updated.fat)||0;
+    if(r.portion)updated.portion=r.portion;
+    obj.res=updated;
+    obj.mult=1;
+    obj.modText="";
+    toast("Recalculado ✓");
+  }catch(e){
+    toast("Error IA: "+e.message);
+  }
+  obj.modBusy=false;render();
+}
+
+async function aiModifyEditedFood(){
+  if(!editDraft)return;
+  if(!st.apiKey)return toast("Pon tu API key de Google AI Studio en Ajustes");
+  var mod=(editDraft.modText||"").trim();
+  if(!mod)return toast("Escribe qué le quieres agregar o quitar (ej: agrégale 1 cda de chía)");
+  editDraft.busy=true;render();
+  var prompt="Comida registrada actualmente: "+editDraft.name+" ("+Math.round(editDraft.kcal)+" kcal, "+round1(editDraft.protein)+"g proteína, "+round1(editDraft.carbs)+"g carbohidratos, "+round1(editDraft.fat)+"g grasa).\n"+
+    "Modificación solicitada: "+mod+"\n"+
+    "Recalcula el nombre actualizado de la comida y los nuevos totales de calorías y macronutrientes sumando o restando el ingrediente indicado (en México asume porción estándar si no se especifica cantidad, por ejemplo 1 cucharada para chía o semillas). Responde SOLO con un JSON válido: {\"name\":string corto actualizado,\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"notes\":string breve explicando qué se sumó o restó}.";
+  try{
+    var res=await runGeminiQuery([{text:prompt}]);
+    editDraft.name=(res.name||editDraft.name).trim();
+    editDraft.kcal=Math.max(0,Math.round(Number(res.kcal)||0));
+    editDraft.protein=Math.max(0,round1(res.protein));
+    editDraft.carbs=Math.max(0,round1(res.carbs));
+    editDraft.fat=Math.max(0,round1(res.fat));
+    editDraft.modNote=res.notes||"Valores actualizados";
+    editDraft.modText="";
+    toast("Recalculado · Revisa y pulsa Guardar cambios");
+  }catch(e){
+    toast("Error IA: "+e.message);
+  }
+  editDraft.busy=false;render();
 }
 
 function buildHcNutritionPayload(item){
@@ -1623,7 +1722,7 @@ async function saveFood(alsoFav){
   if(alsoFav)addFavoriteObj(item);
   var msg=await logFoodItem(item,catObj.name);
   if(alsoFav)msg+=" · ⭐ Favorita";
-  draft={cat:defaultMealCat(),img:null,text:"",res:null,mult:1,busy:false};
+  draft={cat:defaultMealCat(),img:null,text:"",res:null,mult:1,modText:"",busy:false,modBusy:false};
   toast(msg,msg.indexOf("Error HC")!==-1?8000:4200);render();
 }
 
@@ -1650,7 +1749,7 @@ async function addFromLookup(){
     time:uniqueFoodTime()
   };
   var msg=await logFoodItem(item,catObj.name);
-  lookup={cat:catObj.id,img:null,text:"",res:null,mult:1,busy:false};
+  lookup={cat:catObj.id,img:null,text:"",res:null,mult:1,modText:"",busy:false,modBusy:false};
   foodTab="log";
   toast(msg,msg.indexOf("Error HC")!==-1?8000:4200);render();
 }
@@ -1676,26 +1775,21 @@ async function repeatFavorite(favId){
 
 function saveEditedFood(timeKey){
   var item=st.food.find(function(f){return String(f.time)===String(timeKey);});
-  if(!item)return;
-  var nEl=$("#ef_name"),cEl=$("#ef_cat"),kEl=$("#ef_kcal"),pEl=$("#ef_prot"),cbEl=$("#ef_carbs"),fEl=$("#ef_fat");
-  var newName=(nEl?nEl.value:"").trim()||item.name;
-  var newCatObj=getMealCatObj(cEl?cEl.value:item.mealCat);
-  var newKcal=Math.max(0,Math.round(Number(kEl?kEl.value:item.kcal)||0));
-  var newProt=Math.max(0,round1(pEl?pEl.value:item.protein));
-  var newCarbs=Math.max(0,round1(cbEl?cbEl.value:item.carbs));
-  var newFat=Math.max(0,round1(fEl?fEl.value:item.fat));
-
+  if(!item||!editDraft)return;
+  var newName=(editDraft.name||"").trim()||item.name;
+  var newCatObj=getMealCatObj(editDraft.mealCat||item.mealCat);
   item.name=newName;
   item.mealCat=newCatObj.id;
   item.mealCategory=newCatObj.name;
   item.mealType=newCatObj.hcType;
-  item.kcal=newKcal;
-  item.protein=newProt;
-  item.carbs=newCarbs;
-  item.fat=newFat;
+  item.kcal=Math.max(0,Math.round(Number(editDraft.kcal)||0));
+  item.protein=Math.max(0,round1(editDraft.protein));
+  item.carbs=Math.max(0,round1(editDraft.carbs));
+  item.fat=Math.max(0,round1(editDraft.fat));
   item.hcSynced=false;
 
   editingFoodTime=null;
+  editDraft=null;
   toast("Registro actualizado ✓");
   render();
 }
@@ -1704,7 +1798,7 @@ function deleteFoodItem(timeKey){
   var before=st.food.length;
   st.food=st.food.filter(function(f){return String(f.time)!==String(timeKey);});
   confirmDelTime=null;
-  if(editingFoodTime===String(timeKey))editingFoodTime=null;
+  if(editingFoodTime===String(timeKey)){editingFoodTime=null;editDraft=null;}
   if(st.food.length<before)toast("Registro eliminado");
   render();
 }
@@ -1803,6 +1897,7 @@ document.addEventListener("click",async function(e){
     if(t.dataset.v!=="train"&&guided.active){guided.active=false;clearInterval(guided.timer);}
     st.view=t.dataset.v;
     editingFoodTime=null;
+    editDraft=null;
     confirmDelTime=null;
     render();
     if(st.view==="set")hcStatus();
@@ -1810,21 +1905,42 @@ document.addEventListener("click",async function(e){
   else if(t.dataset.ftab){foodTab=t.dataset.ftab;render();}
   else if(t.dataset.dmult){draft.mult=+t.dataset.dmult;render();}
   else if(t.dataset.lmult){lookup.mult=+t.dataset.lmult;render();}
+  else if(t.dataset.modres){aiModifyResult(t.dataset.modres);}
   else if(t.id==="do_lookup")consultCalories();
   else if(t.id==="add_from_lookup")addFromLookup();
-  else if(t.id==="clear_lookup"){lookup={cat:lookup.cat,img:null,text:"",res:null,mult:1,busy:false};render();}
-  else if(t.dataset.editfood){editingFoodTime=String(t.dataset.editfood);confirmDelTime=null;render();}
-  else if(t.id==="canceledit"){editingFoodTime=null;render();}
-  else if(t.dataset.saveedit)saveEditedFood(t.dataset.saveedit);
-  else if(t.dataset.efscale){
-    var sc=+t.dataset.efscale;
-    var kEl=$("#ef_kcal"),pEl=$("#ef_prot"),cbEl=$("#ef_carbs"),fEl=$("#ef_fat");
-    if(kEl)kEl.value=Math.round((Number(kEl.value)||0)*sc);
-    if(pEl)pEl.value=round1((Number(pEl.value)||0)*sc);
-    if(cbEl)cbEl.value=round1((Number(cbEl.value)||0)*sc);
-    if(fEl)fEl.value=round1((Number(fEl.value)||0)*sc);
+  else if(t.id==="clear_lookup"){lookup={cat:lookup.cat,img:null,text:"",res:null,mult:1,modText:"",busy:false,modBusy:false};render();}
+  else if(t.dataset.editfood){
+    var item=st.food.find(function(f){return String(f.time)===String(t.dataset.editfood);});
+    if(item){
+      editingFoodTime=String(item.time);
+      confirmDelTime=null;
+      editDraft={
+        time:String(item.time),
+        name:item.name,
+        mealCat:item.mealCat||"desayuno",
+        kcal:Math.round(item.kcal||0),
+        protein:round1(item.protein||0),
+        carbs:round1(item.carbs||0),
+        fat:round1(item.fat||0),
+        modText:"",
+        modNote:"",
+        busy:false
+      };
+      render();
+    }
   }
-  else if(t.dataset.askdel){confirmDelTime=String(t.dataset.askdel);editingFoodTime=null;render();}
+  else if(t.id==="ai_edit_food")aiModifyEditedFood();
+  else if(t.id==="canceledit"){editingFoodTime=null;editDraft=null;render();}
+  else if(t.dataset.saveedit)saveEditedFood(t.dataset.saveedit);
+  else if(t.dataset.efscale&&editDraft){
+    var sc=+t.dataset.efscale;
+    editDraft.kcal=Math.round((Number(editDraft.kcal)||0)*sc);
+    editDraft.protein=round1((Number(editDraft.protein)||0)*sc);
+    editDraft.carbs=round1((Number(editDraft.carbs)||0)*sc);
+    editDraft.fat=round1((Number(editDraft.fat)||0)*sc);
+    render();
+  }
+  else if(t.dataset.askdel){confirmDelTime=String(t.dataset.askdel);editingFoodTime=null;editDraft=null;render();}
   else if(t.id==="canceldel"){confirmDelTime=null;render();}
   else if(t.dataset.delfood)deleteFoodItem(t.dataset.delfood);
   else if(t.id==="start_guided")startGuided();
@@ -1881,6 +1997,7 @@ document.addEventListener("change",async function(e){
   else if(t.id==="photo"&&t.files[0]){draft.img=await shrink(t.files[0]);draft.res=null;render();}
   else if(t.id==="lphoto"&&t.files[0]){lookup.img=await shrink(t.files[0]);lookup.res=null;render();}
   else if(t.id==="lookup_cat_sel"){lookup.cat=t.value;render();}
+  else if(t.id==="ef_cat"&&editDraft){editDraft.mealCat=t.value;}
   else if(t.id==="dmult_in"){draft.mult=Math.max(0.05,parseFloat(t.value)||1);render();}
   else if(t.id==="lmult_in"){lookup.mult=Math.max(0.05,parseFloat(t.value)||1);render();}
   else if(t.id==="key"){st.apiKey=t.value.trim();save();}
@@ -1890,6 +2007,14 @@ document.addEventListener("input",function(e){
   var t=e.target;
   if(t.id==="ftxt")draft.text=t.value;
   else if(t.id==="ltxt")lookup.text=t.value;
+  else if(t.id==="d_mod_txt")draft.modText=t.value;
+  else if(t.id==="l_mod_txt")lookup.modText=t.value;
+  else if(t.id==="ef_name"&&editDraft)editDraft.name=t.value;
+  else if(t.id==="ef_kcal"&&editDraft)editDraft.kcal=Number(t.value)||0;
+  else if(t.id==="ef_prot"&&editDraft)editDraft.protein=Number(t.value)||0;
+  else if(t.id==="ef_carbs"&&editDraft)editDraft.carbs=Number(t.value)||0;
+  else if(t.id==="ef_fat"&&editDraft)editDraft.fat=Number(t.value)||0;
+  else if(t.id==="ef_ai_mod"&&editDraft)editDraft.modText=t.value;
   else if(t.id==="dmult_in"&&draft.res){
     var dm=Math.max(0.05,parseFloat(t.value)||1);
     draft.mult=dm;
