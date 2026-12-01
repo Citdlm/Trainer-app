@@ -21,12 +21,12 @@
   box-sizing:border-box;
   -webkit-tap-highlight-color:transparent;
 }
-button,.chip,.meal-row,.set,.fav-chip{
+button,.chip,.meal-row,.set,.fav-chip,.sub-tab{
   user-select:none;
   -webkit-user-select:none;
   outline:none;
 }
-button:active,.chip:active,.meal-row:active,.set:active{
+button:active,.chip:active,.meal-row:active,.set:active,.sub-tab:active{
   opacity:.82;
 }
 html,body{margin:0}
@@ -81,7 +81,7 @@ button.main{
 }
 button.main.moon-main{background:var(--sakuraD);color:#fff}
 button.alt{padding:8px 12px;border-radius:10px;border:1px solid var(--sageD);background:none;color:var(--ink);font:inherit;cursor:pointer}
-textarea,input[type=text],input[type=password],input[type=email],input[type=number]{
+textarea,input[type=text],input[type=password],input[type=email],input[type=number],select{
   width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);
   background:var(--bg);color:var(--ink);font:inherit;
 }
@@ -120,6 +120,39 @@ img.prev{max-width:100%;border-radius:12px;margin-top:8px}
 }
 .meal-row.on .meal-plus{background:var(--sageD);color:#fff;border-color:var(--sageD)}
 
+/* Sub-pestañas de Comida, Ajuste de Porción y Edición */
+.sub-tabs{
+  display:flex;gap:8px;background:var(--card);padding:5px;border-radius:12px;
+  border:1px solid var(--line);margin:10px 0;
+}
+.sub-tab{
+  flex:1;padding:9px 10px;border:0;border-radius:9px;background:none;
+  color:var(--soft);font:inherit;font-weight:700;cursor:pointer;text-align:center;
+}
+.sub-tab.on{background:var(--sageD);color:#fff}
+.portion-box{
+  margin-top:10px;padding:10px;border-radius:12px;background:var(--bg);
+  border:1px solid var(--line);
+}
+.portion-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center}
+.p-chip{
+  padding:6px 10px;border-radius:99px;border:1px solid var(--line);
+  background:var(--card);color:var(--ink);font:inherit;font-size:.86rem;cursor:pointer;
+}
+.p-chip.on{background:var(--sageD);color:#fff;border-color:var(--sageD);font-weight:700}
+.act-btns{display:flex;gap:4px;align-items:center;flex:none}
+.mini-btn{
+  border:1px solid var(--line);background:var(--bg);color:var(--ink);
+  width:32px;height:32px;border-radius:9px;font-size:.95rem;
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;
+}
+.mini-btn.danger{border-color:var(--sakuraD);color:var(--sakuraD)}
+.edit-food-box{
+  width:100%;padding:10px;border-radius:12px;background:var(--bg);
+  border:1.5px solid var(--sageD);margin:4px 0;
+}
+.macro-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+
 /* Progreso, Niveles e Insignias */
 .pbar{width:100%;height:10px;background:var(--bg);border-radius:99px;overflow:hidden;border:1px solid var(--line);margin:6px 0}
 .pbar > div{height:100%;background:var(--sageD);border-radius:99px;transition:width .3s ease}
@@ -137,7 +170,7 @@ img.prev{max-width:100%;border-radius:12px;margin-top:8px}
   min-width:155px;max-width:190px;border:1px solid var(--line);border-radius:12px;
   padding:9px;background:var(--bg);flex:none;display:flex;flex-direction:column;justify-content:space-between;
 }
-.star-btn{border:0;background:none;font-size:1.2rem;cursor:pointer;padding:2px 6px}
+.star-btn{border:0;background:none;font-size:1.15rem;cursor:pointer;padding:2px 4px}
 
 /* Modo Guiado */
 .guided-box{text-align:center;padding:16px 12px}
@@ -585,8 +618,18 @@ var MOON_DAYS=[
 ];
 
 function $(s){return document.querySelector(s);}
-var draft={cat:defaultMealCat(),img:null,text:"",res:null,busy:false};
+var foodTab="log"; // "log" = Registrar comida | "lookup" = Consultar calorías
+var draft={cat:defaultMealCat(),img:null,text:"",res:null,mult:1,busy:false};
+var lookup={cat:defaultMealCat(),img:null,text:"",res:null,mult:1,busy:false};
+var editingFoodTime=null;
+var confirmDelTime=null;
 var syncTimer=null;
+
+function uniqueFoodTime(){
+  var t=Date.now();
+  while(st.food.some(function(x){return x.time===t;}))t++;
+  return t;
+}
 
 function save(skipCloud){
   st.updatedAt=Date.now();
@@ -608,6 +651,7 @@ function esc(s){
     return({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]);
   });
 }
+function round1(n){return Math.round((Number(n)||0)*10)/10;}
 
 function vibrateFinish(){
   try{if(navigator.vibrate)navigator.vibrate([250,110,250,110,400]);}catch(e){}
@@ -759,7 +803,6 @@ function mergeState(remote){
     return Array.from(map.values()).sort(function(a,b){return a[key]-b[key];});
   }
   st.log=mergeBy(st.log,remote.log,"start");
-  st.food=mergeBy(st.food,remote.food,"time");
   st.meas=mergeBy(st.meas,remote.meas,"t");
   if(Array.isArray(remote.favorites)){
     st.favorites=mergeBy(st.favorites,remote.favorites,"id");
@@ -768,6 +811,7 @@ function mergeState(remote){
   if((remote.xpBonus||0)>(st.xpBonus||0))st.xpBonus=remote.xpBonus;
 
   if((remote.updatedAt||0)>(st.updatedAt||0)){
+    if(Array.isArray(remote.food))st.food=remote.food;
     if(remote.phase)st.phase=remote.phase;
     if(typeof remote.day==="number")st.day=remote.day;
     if(typeof remote.moonMode==="boolean")st.moonMode=remote.moonMode;
@@ -779,9 +823,12 @@ function mergeState(remote){
     if(remote.apiKey){st.apiKey=remote.apiKey;aiEditing=false;}
     if(remote.model&&!isOldModel(remote.model))st.model=remote.model;
     st.updatedAt=remote.updatedAt;
-  }else if(!st.apiKey&&remote.apiKey){
-    st.apiKey=remote.apiKey;
-    aiEditing=false;
+  }else{
+    st.food=mergeBy(st.food,remote.food,"time");
+    if(!st.apiKey&&remote.apiKey){
+      st.apiKey=remote.apiKey;
+      aiEditing=false;
+    }
   }
 }
 
@@ -1139,59 +1186,186 @@ function isFavoriteFood(name){
   return st.favorites.some(function(f){return String(f.name||"").trim().toLowerCase()===n;});
 }
 
+function renderPortionSelector(mode,mult){
+  var attr=mode==="lookup"?"data-lmult":"data-dmult";
+  var inId=mode==="lookup"?"lmult_in":"dmult_in";
+  var presets=[0.25,0.5,0.75,1,1.25,1.5,2];
+  var btns=presets.map(function(m){
+    var active=Math.abs(mult-m)<0.001;
+    return '<button type="button" class="p-chip '+(active?"on":"")+'" '+attr+'="'+m+'">'+m+'×</button>';
+  }).join("");
+  return '<div class="portion-box">'+
+    '<b>⚖️ Ajustar porción</b> <span class="note">(multiplica calorías y macros)</span>'+
+    '<div class="portion-chips">'+
+      btns+
+      '<input type="number" id="'+inId+'" step="0.1" min="0.05" value="'+mult+'" style="width:78px;padding:6px 8px" title="Multiplicador personalizado">'+
+    '</div>'+
+  '</div>';
+}
+
 function vFood(){
   var T=dayTotals(),r=draft.res;
   var selCat=getMealCatObj(draft.cat);
 
-  var favsHtml="";
-  if(st.favorites.length){
-    var cards=st.favorites.map(function(fav){
-      var fc=getMealCatObj(fav.mealCat);
-      return '<div class="fav-chip">'+
-        '<div>'+
-          '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:4px">'+
-            '<b style="font-size:.92rem">'+esc(fav.name)+'</b>'+
-            '<button class="star-btn" data-delfav="'+fav.id+'" title="Quitar de favoritas" style="font-size:.85rem;color:var(--soft)">✕</button>'+
-          '</div>'+
-          '<span class="note">'+fc.ico+' '+Math.round(fav.kcal)+' kcal · '+(fav.protein||0)+'g P</span>'+
+  var tabsHtml='<div class="sub-tabs">'+
+    '<button type="button" class="sub-tab '+(foodTab==="log"?"on":"")+'" data-ftab="log">🍽️ Registrar comida</button>'+
+    '<button type="button" class="sub-tab '+(foodTab==="lookup"?"on":"")+'" data-ftab="lookup">🔍 Consultar calorías</button>'+
+  '</div>';
+
+  var mainSectionHtml="";
+  if(foodTab==="lookup"){
+    var lr=lookup.res;
+    var lCat=getMealCatObj(lookup.cat);
+    var lResHtml="";
+    if(lr){
+      var lm=Number(lookup.mult)||1;
+      var lKcal=Math.round((lr.baseKcal!=null?lr.baseKcal:lr.kcal)*lm);
+      var lProt=round1((lr.baseProtein!=null?lr.baseProtein:lr.protein)*lm);
+      var lCarbs=round1((lr.baseCarbs!=null?lr.baseCarbs:lr.carbs)*lm);
+      var lFat=round1((lr.baseFat!=null?lr.baseFat:lr.fat)*lm);
+      var catOpts=MEAL_CATS.map(function(c){
+        return '<option value="'+c.id+'" '+(c.id===lCat.id?"selected":"")+'>'+c.ico+' '+esc(c.name)+'</option>';
+      }).join("");
+
+      lResHtml='<div class="card" style="border-color:var(--sageD)">'+
+        '<div class="card-head"><h3>'+esc(lr.name)+'</h3><span class="tag">Consulta</span></div>'+
+        (lr.portion?'<p class="note" style="margin:4px 0">Porción base: <b>'+esc(lr.portion)+'</b></p>':"")+
+        '<div class="big" id="l_live_kcal" style="margin:6px 0">'+lKcal+' kcal</div>'+
+        '<p class="note" id="l_live_macros">Proteína '+lProt+' g · Carbs '+lCarbs+' g · Grasa '+lFat+' g</p>'+
+        renderPortionSelector("lookup",lm)+
+        (lr.notes?'<p class="note" style="margin-top:8px">'+esc(lr.notes)+'</p>':"")+
+        '<div style="margin-top:10px">'+
+          '<label class="note">Si decides añadir esta porción, elige dónde:</label>'+
+          '<select id="lookup_cat_sel" style="margin-top:4px">'+catOpts+'</select>'+
         '</div>'+
-        '<button class="alt" data-addfav="'+fav.id+'" style="margin-top:8px;padding:6px 8px;width:100%">+ Repetir hoy</button>'+
+        '<button class="main" id="add_from_lookup">+ Añadir '+lKcal+' kcal a '+esc(lCat.name)+'</button>'+
+        '<button class="alt" id="clear_lookup" style="width:100%;margin-top:8px">Limpiar consulta (no añadir)</button>'+
+      '</div>';
+    }
+
+    mainSectionHtml='<div class="card">'+
+      '<b>🔍 Consultar calorías y porciones (antes de añadir)</b>'+
+      '<p class="note">Consulta cuántas calorías tiene un alimento o platillo y ajusta la porción para decidir cuánto comer, sin registrarlo todavía.</p>'+
+      '<p><input type="file" id="lphoto" accept="image/*"></p>'+
+      (lookup.img?'<img class="prev" src="'+lookup.img.url+'">':"")+
+      '<p><textarea id="ltxt" rows="3" placeholder="Ej: 100 g de pechuga asada, 1 concha de vainilla, 1 taza de arroz...">'+(esc(lookup.text))+'</textarea></p>'+
+      '<button class="main" id="do_lookup" '+(lookup.busy?"disabled":"")+'>'+(lookup.busy?"Consultando con Gemini…":"Consultar calorías")+'</button>'+
+    '</div>'+lResHtml;
+  }else{
+    var favsHtml="";
+    if(st.favorites.length){
+      var cards=st.favorites.map(function(fav){
+        var fc=getMealCatObj(fav.mealCat);
+        return '<div class="fav-chip">'+
+          '<div>'+
+            '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:4px">'+
+              '<b style="font-size:.92rem">'+esc(fav.name)+'</b>'+
+              '<button class="star-btn" data-delfav="'+fav.id+'" title="Quitar de favoritas" style="font-size:.85rem;color:var(--soft)">✕</button>'+
+            '</div>'+
+            '<span class="note">'+fc.ico+' '+Math.round(fav.kcal)+' kcal · '+(fav.protein||0)+'g P</span>'+
+          '</div>'+
+          '<button class="alt" data-addfav="'+fav.id+'" style="margin-top:8px;padding:6px 8px;width:100%">+ Repetir hoy</button>'+
+        '</div>';
+      }).join("");
+      favsHtml='<div class="card"><b>⭐ Favoritas (1 toque en '+esc(selCat.name)+')</b><div class="fav-strip" style="margin-top:6px">'+cards+'</div></div>';
+    }
+
+    var catRowsHtml=MEAL_CATS.map(function(c){
+      var active=(c.id===selCat.id);
+      var catKcal=Math.round(T.byCat[c.id]||0);
+      return '<div class="meal-row '+(active?"on":"")+'" data-mcat="'+c.id+'">'+
+        '<div style="display:flex;align-items:center;gap:10px">'+
+          '<div class="meal-ico">'+c.ico+'</div>'+
+          '<div><b>'+esc(c.name)+'</b><br><span class="note">'+(catKcal?catKcal+" kcal registradas":"Toca para registrar aquí")+'</span></div>'+
+        '</div>'+
+        '<span class="meal-plus">+</span>'+
       '</div>';
     }).join("");
-    favsHtml='<div class="card"><b>⭐ Favoritas (1 toque en '+esc(selCat.name)+')</b><div class="fav-strip" style="margin-top:6px">'+cards+'</div></div>';
-  }
 
-  var catRowsHtml=MEAL_CATS.map(function(c){
-    var active=(c.id===selCat.id);
-    var catKcal=Math.round(T.byCat[c.id]||0);
-    return '<div class="meal-row '+(active?"on":"")+'" data-mcat="'+c.id+'">'+
-      '<div style="display:flex;align-items:center;gap:10px">'+
-        '<div class="meal-ico">'+c.ico+'</div>'+
-        '<div><b>'+esc(c.name)+'</b><br><span class="note">'+(catKcal?catKcal+" kcal registradas":"Toca para registrar aquí")+'</span></div>'+
+    var resHtml="";
+    if(r){
+      var dm=Number(draft.mult)||1;
+      var dKcal=Math.round((r.baseKcal!=null?r.baseKcal:r.kcal)*dm);
+      var dProt=round1((r.baseProtein!=null?r.baseProtein:r.protein)*dm);
+      var dCarbs=round1((r.baseCarbs!=null?r.baseCarbs:r.carbs)*dm);
+      var dFat=round1((r.baseFat!=null?r.baseFat:r.fat)*dm);
+      resHtml='<div class="card"><h3>'+esc(r.name)+'</h3>'+
+        '<p><span class="tag">'+selCat.ico+' '+esc(selCat.name)+'</span></p>'+
+        renderPortionSelector("draft",dm)+
+        '<p style="margin-top:10px">Total a guardar: <input type="number" id="rk" value="'+dKcal+'" style="width:110px"> kcal</p>'+
+        '<p class="note" id="d_live_macros">Proteína '+dProt+' g · Carbs '+dCarbs+' g · Grasa '+dFat+' g</p>'+
+        '<p class="note">'+esc(r.notes||"")+'</p>'+
+        '<button class="main" id="savefood">Guardar en '+esc(selCat.name)+'</button>'+
+        '<button class="alt" id="savefood_fav" style="width:100%;margin-top:8px">⭐ Guardar y añadir a favoritas</button></div>';
+    }
+
+    mainSectionHtml=favsHtml+
+      '<div class="card"><b>Registrar comida · Elige categoría</b>'+
+        '<div style="margin-top:8px">'+catRowsHtml+'</div>'+
       '</div>'+
-      '<span class="meal-plus">+</span>'+
-    '</div>';
-  }).join("");
-
-  var resHtml="";
-  if(r){
-    resHtml='<div class="card"><h3>'+esc(r.name)+'</h3>'+
-      '<p><span class="tag">'+selCat.ico+' '+esc(selCat.name)+'</span></p>'+
-      '<p>Aprox. <input type="number" id="rk" value="'+Math.round(r.kcal)+'" style="width:110px"> kcal</p>'+
-      '<p class="note">Proteína '+(r.protein||"?")+' g · Carbs '+(r.carbs||"?")+' g · Grasa '+(r.fat||"?")+' g</p>'+
-      '<p class="note">'+esc(r.notes||"")+'</p>'+
-      '<button class="main" id="savefood">Guardar en '+esc(selCat.name)+'</button>'+
-      '<button class="alt" id="savefood_fav" style="width:100%;margin-top:8px">⭐ Guardar y añadir a favoritas</button></div>';
+      '<div class="card" id="food_form"><b>'+selCat.ico+' '+esc(selCat.name)+'</b>'+
+      '<p><input type="file" id="photo" accept="image/*"></p>'+
+      (draft.img?'<img class="prev" src="'+draft.img.url+'">':"")+
+      '<p><textarea id="ftxt" rows="3" placeholder="Ej: 2 tacos de pastor con piña, agua de jamaica">'+esc(draft.text)+'</textarea></p>'+
+      '<button class="main" id="estimate" '+(draft.busy?"disabled":"")+'>'+(draft.busy?"Calculando con Gemini…":"Estimar calorías con IA")+'</button></div>'+
+      resHtml;
   }
 
   var listHtml=T.it.length?T.it.map(function(f){
+    var keyStr=String(f.time);
+    if(editingFoodTime===keyStr){
+      var editCatOpts=MEAL_CATS.map(function(c){
+        return '<option value="'+c.id+'" '+((f.mealCat||"desayuno")===c.id?"selected":"")+'>'+c.ico+' '+esc(c.name)+'</option>';
+      }).join("");
+      return '<div class="row"><div class="edit-food-box">'+
+        '<b>✏️ Editar registro</b>'+
+        '<p style="margin:6px 0"><label class="note">Nombre</label><input type="text" id="ef_name" value="'+esc(f.name)+'"></p>'+
+        '<p style="margin:6px 0"><label class="note">Categoría</label><select id="ef_cat">'+editCatOpts+'</select></p>'+
+        '<div class="portion-chips" style="margin:6px 0">'+
+          '<span class="note">Escalar porción:</span>'+
+          '<button type="button" class="p-chip" data-efscale="0.5">×0.5</button>'+
+          '<button type="button" class="p-chip" data-efscale="0.75">×0.75</button>'+
+          '<button type="button" class="p-chip" data-efscale="1.25">×1.25</button>'+
+          '<button type="button" class="p-chip" data-efscale="1.5">×1.5</button>'+
+          '<button type="button" class="p-chip" data-efscale="2">×2</button>'+
+        '</div>'+
+        '<p style="margin:6px 0"><label class="note">Calorías (kcal)</label><input type="number" id="ef_kcal" value="'+Math.round(f.kcal||0)+'"></p>'+
+        '<div class="macro-grid">'+
+          '<div><label class="note">Prot (g)</label><input type="number" step="0.1" id="ef_prot" value="'+round1(f.protein||0)+'"></div>'+
+          '<div><label class="note">Carbs (g)</label><input type="number" step="0.1" id="ef_carbs" value="'+round1(f.carbs||0)+'"></div>'+
+          '<div><label class="note">Grasa (g)</label><input type="number" step="0.1" id="ef_fat" value="'+round1(f.fat||0)+'"></div>'+
+        '</div>'+
+        '<div style="display:flex;gap:8px;margin-top:10px">'+
+          '<button type="button" class="main" data-saveedit="'+keyStr+'" style="flex:1;margin-top:0;padding:10px">Guardar cambios</button>'+
+          '<button type="button" class="alt" id="canceledit">Cancelar</button>'+
+        '</div>'+
+      '</div></div>';
+    }
+
     var cObj=getMealCatObj(f.mealCat);
     var starred=isFavoriteFood(f.name);
     var hcMark=f.hcSynced?' · <span style="color:var(--sageD)">✓ SH</span>':"";
+    var rightControls="";
+    if(confirmDelTime===keyStr){
+      rightControls='<div class="act-btns">'+
+        '<button type="button" class="p-chip on" style="background:var(--sakuraD);border-color:var(--sakuraD)" data-delfood="'+keyStr+'">Borrar</button>'+
+        '<button type="button" class="p-chip" id="canceldel">No</button>'+
+      '</div>';
+    }else{
+      rightControls='<div class="act-btns">'+
+        '<button type="button" class="star-btn" data-togfav="'+keyStr+'" title="Favorita">'+(starred?"⭐":"☆")+'</button>'+
+        '<button type="button" class="mini-btn" data-editfood="'+keyStr+'" title="Editar">✏️</button>'+
+        '<button type="button" class="mini-btn danger" data-askdel="'+keyStr+'" title="Eliminar">🗑️</button>'+
+      '</div>';
+    }
+
     return '<div class="row" style="align-items:center">'+
-      '<div style="flex:1"><b>'+esc(f.name)+'</b> <span class="tag">'+cObj.ico+' '+esc(cObj.name)+'</span><br><span class="note">'+new Date(f.time).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"})+hcMark+'</span></div>'+
-      '<b>'+Math.round(f.kcal)+' kcal</b>'+
-      '<button class="star-btn" data-togfav="'+f.time+'" title="Guardar en favoritas">'+(starred?"⭐":"☆")+'</button>'+
+      '<div style="flex:1;min-width:0">'+
+        '<b>'+esc(f.name)+'</b> <span class="tag">'+cObj.ico+' '+esc(cObj.name)+'</span><br>'+
+        '<span class="note">'+new Date(f.time).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"})+hcMark+' · P: '+round1(f.protein||0)+'g</span>'+
+      '</div>'+
+      '<b style="white-space:nowrap">'+Math.round(f.kcal)+' kcal</b>'+
+      rightControls+
     '</div>';
   }).join(""):'<span class="note">Aún no registras nada hoy.</span>';
 
@@ -1199,16 +1373,8 @@ function vFood(){
 
   return '<h1>Comida</h1>'+
     '<div class="card"><div class="big">'+Math.round(T.kcal)+' kcal</div><span class="note">hoy · '+Math.round(T.p)+' g de proteína · '+T.it.length+' registros</span></div>'+
-    favsHtml+
-    '<div class="card"><b>Registrar comida · Elige categoría</b>'+
-      '<div style="margin-top:8px">'+catRowsHtml+'</div>'+
-    '</div>'+
-    '<div class="card" id="food_form"><b>'+selCat.ico+' '+esc(selCat.name)+'</b>'+
-    '<p><input type="file" id="photo" accept="image/*"></p>'+
-    (draft.img?'<img class="prev" src="'+draft.img.url+'">':"")+
-    '<p><textarea id="ftxt" rows="3" placeholder="Ej: 2 tacos de pastor con piña, agua de jamaica">'+esc(draft.text)+'</textarea></p>'+
-    '<button class="main" id="estimate" '+(draft.busy?"disabled":"")+'>'+(draft.busy?"Calculando con Gemini…":"Estimar calorías con IA")+'</button></div>'+
-    resHtml+
+    tabsHtml+
+    mainSectionHtml+
     '<div class="card-head" style="margin-top:1.2em"><h2 style="margin:0">Hoy</h2>'+syncFoodBtn+'</div><div class="card">'+listHtml+'</div>';
 }
 
@@ -1289,6 +1455,25 @@ async function callGeminiModel(mdl,parts){
   return JSON.parse(t.slice(t.indexOf("{"),t.lastIndexOf("}")+1));
 }
 
+async function runGeminiQuery(parts){
+  var primary=(st.model||"gemini-3.8-flash").trim();
+  var queue=[primary,"gemini-3.8-flash","gemini-3.1-flash-lite","gemini-3.6-flash"].filter(function(m,idx,arr){
+    return m&&arr.indexOf(m)===idx;
+  });
+  var lastErr=null;
+  for(var i=0;i<queue.length;i++){
+    try{
+      return await callGeminiModel(queue[i],parts);
+    }catch(e){
+      lastErr=e;
+      var em=String(e.message||"").toLowerCase();
+      var retryable=em.indexOf("high demand")!==-1||em.indexOf("no longer available")!==-1||em.indexOf("not found")!==-1||em.indexOf("503")!==-1||em.indexOf("404")!==-1;
+      if(!retryable)break;
+    }
+  }
+  throw lastErr||new Error("Error desconocido");
+}
+
 async function estimate(){
   if(!st.apiKey)return toast("Pon tu API key de Google AI Studio en Ajustes");
   if(!draft.img&&!draft.text.trim())return toast("Agrega foto o texto");
@@ -1297,25 +1482,39 @@ async function estimate(){
   var parts=[];
   if(draft.img)parts.push({inline_data:{mime_type:"image/jpeg",data:draft.img.b64}});
   parts.push({text:"Categoría: "+selCat.name+"\nComida: "+(draft.text||"(solo foto)")+"\nEstima las calorías de esta comida/porción. Responde SOLO con un JSON válido: {\"name\":string corto,\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"notes\":string con supuestos de porción}. Es una estimación aproximada; en México asume porciones típicas."});
-  var primary=(st.model||"gemini-3.8-flash").trim();
-  var queue=[primary,"gemini-3.8-flash","gemini-3.1-flash-lite","gemini-3.6-flash"].filter(function(m,idx,arr){
-    return m&&arr.indexOf(m)===idx;
-  });
-  var lastErr=null;
-  for(var i=0;i<queue.length;i++){
-    try{
-      draft.res=await callGeminiModel(queue[i],parts);
-      lastErr=null;
-      break;
-    }catch(e){
-      lastErr=e;
-      var em=String(e.message||"").toLowerCase();
-      var retryable=em.indexOf("high demand")!==-1||em.indexOf("no longer available")!==-1||em.indexOf("not found")!==-1||em.indexOf("503")!==-1||em.indexOf("404")!==-1;
-      if(!retryable)break;
-    }
+  try{
+    var res=await runGeminiQuery(parts);
+    res.baseKcal=Number(res.kcal)||0;
+    res.baseProtein=Number(res.protein)||0;
+    res.baseCarbs=Number(res.carbs)||0;
+    res.baseFat=Number(res.fat)||0;
+    draft.res=res;
+    draft.mult=1;
+  }catch(e){
+    toast("Error IA: "+e.message);
   }
-  if(lastErr)toast("Error IA: "+lastErr.message);
   draft.busy=false;render();
+}
+
+async function consultCalories(){
+  if(!st.apiKey)return toast("Pon tu API key de Google AI Studio en Ajustes");
+  if(!lookup.img&&!lookup.text.trim())return toast("Escribe un alimento o sube una foto para consultar");
+  lookup.busy=true;render();
+  var parts=[];
+  if(lookup.img)parts.push({inline_data:{mime_type:"image/jpeg",data:lookup.img.b64}});
+  parts.push({text:"Consulta nutricional (antes de añadir, para ajustar porciones): "+(lookup.text||"(solo foto)")+"\nCalcula las calorías y macronutrientes de la porción indicada (si no especifica cantidad, asume 1 porción estándar en México e indícalo claramente). Responde SOLO con un JSON válido: {\"name\":string corto del alimento,\"portion\":string describiendo la porción base (ej. '1 pieza (60 g)' o '100 g'),\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"notes\":string con equivalencias prácticas para ajustar porciones}."});
+  try{
+    var res=await runGeminiQuery(parts);
+    res.baseKcal=Number(res.kcal)||0;
+    res.baseProtein=Number(res.protein)||0;
+    res.baseCarbs=Number(res.carbs)||0;
+    res.baseFat=Number(res.fat)||0;
+    lookup.res=res;
+    lookup.mult=1;
+  }catch(e){
+    toast("Error IA: "+e.message);
+  }
+  lookup.busy=false;render();
 }
 
 function buildHcNutritionPayload(item){
@@ -1400,23 +1599,59 @@ function addFavoriteObj(item){
 }
 
 async function saveFood(alsoFav){
-  var r=draft.res,kcal=+$("#rk").value||r.kcal;
+  var r=draft.res;
+  var dm=Number(draft.mult)||1;
+  var baseK=r.baseKcal!=null?r.baseKcal:r.kcal;
+  var kcal=+$("#rk").value||Math.round(baseK*dm);
+  var ratio=baseK>0?(kcal/baseK):dm;
+  var pVal=round1((r.baseProtein!=null?r.baseProtein:r.protein)*ratio);
+  var cVal=round1((r.baseCarbs!=null?r.baseCarbs:r.carbs)*ratio);
+  var fVal=round1((r.baseFat!=null?r.baseFat:r.fat)*ratio);
   var catObj=getMealCatObj(draft.cat);
+  var labelName=dm!==1?(r.name+" ("+dm+"×)"):r.name;
   var item={
-    name:r.name,
+    name:labelName,
     kcal:kcal,
-    protein:Number(r.protein)||0,
-    carbs:Number(r.carbs)||0,
-    fat:Number(r.fat)||0,
+    protein:pVal,
+    carbs:cVal,
+    fat:fVal,
     mealCat:catObj.id,
     mealCategory:catObj.name,
     mealType:catObj.hcType,
-    time:Date.now()
+    time:uniqueFoodTime()
   };
   if(alsoFav)addFavoriteObj(item);
   var msg=await logFoodItem(item,catObj.name);
   if(alsoFav)msg+=" · ⭐ Favorita";
-  draft={cat:defaultMealCat(),img:null,text:"",res:null,busy:false};
+  draft={cat:defaultMealCat(),img:null,text:"",res:null,mult:1,busy:false};
+  toast(msg,msg.indexOf("Error HC")!==-1?8000:4200);render();
+}
+
+async function addFromLookup(){
+  var lr=lookup.res;
+  if(!lr)return;
+  var lm=Number(lookup.mult)||1;
+  var baseK=lr.baseKcal!=null?lr.baseKcal:lr.kcal;
+  var kcal=Math.round(baseK*lm);
+  var pVal=round1((lr.baseProtein!=null?lr.baseProtein:lr.protein)*lm);
+  var cVal=round1((lr.baseCarbs!=null?lr.baseCarbs:lr.carbs)*lm);
+  var fVal=round1((lr.baseFat!=null?lr.baseFat:lr.fat)*lm);
+  var catObj=getMealCatObj(lookup.cat);
+  var labelName=lm!==1?(lr.name+" ("+lm+"×)"):lr.name;
+  var item={
+    name:labelName,
+    kcal:kcal,
+    protein:pVal,
+    carbs:cVal,
+    fat:fVal,
+    mealCat:catObj.id,
+    mealCategory:catObj.name,
+    mealType:catObj.hcType,
+    time:uniqueFoodTime()
+  };
+  var msg=await logFoodItem(item,catObj.name);
+  lookup={cat:catObj.id,img:null,text:"",res:null,mult:1,busy:false};
+  foodTab="log";
   toast(msg,msg.indexOf("Error HC")!==-1?8000:4200);render();
 }
 
@@ -1433,10 +1668,45 @@ async function repeatFavorite(favId){
     mealCat:catObj.id,
     mealCategory:catObj.name,
     mealType:catObj.hcType,
-    time:Date.now()
+    time:uniqueFoodTime()
   };
   var msg=await logFoodItem(item,catObj.name);
   toast("⭐ "+msg,msg.indexOf("Error HC")!==-1?8000:4200);render();
+}
+
+function saveEditedFood(timeKey){
+  var item=st.food.find(function(f){return String(f.time)===String(timeKey);});
+  if(!item)return;
+  var nEl=$("#ef_name"),cEl=$("#ef_cat"),kEl=$("#ef_kcal"),pEl=$("#ef_prot"),cbEl=$("#ef_carbs"),fEl=$("#ef_fat");
+  var newName=(nEl?nEl.value:"").trim()||item.name;
+  var newCatObj=getMealCatObj(cEl?cEl.value:item.mealCat);
+  var newKcal=Math.max(0,Math.round(Number(kEl?kEl.value:item.kcal)||0));
+  var newProt=Math.max(0,round1(pEl?pEl.value:item.protein));
+  var newCarbs=Math.max(0,round1(cbEl?cbEl.value:item.carbs));
+  var newFat=Math.max(0,round1(fEl?fEl.value:item.fat));
+
+  item.name=newName;
+  item.mealCat=newCatObj.id;
+  item.mealCategory=newCatObj.name;
+  item.mealType=newCatObj.hcType;
+  item.kcal=newKcal;
+  item.protein=newProt;
+  item.carbs=newCarbs;
+  item.fat=newFat;
+  item.hcSynced=false;
+
+  editingFoodTime=null;
+  toast("Registro actualizado ✓");
+  render();
+}
+
+function deleteFoodItem(timeKey){
+  var before=st.food.length;
+  st.food=st.food.filter(function(f){return String(f.time)!==String(timeKey);});
+  confirmDelTime=null;
+  if(editingFoodTime===String(timeKey))editingFoodTime=null;
+  if(st.food.length<before)toast("Registro eliminado");
+  render();
 }
 
 async function finish(){
@@ -1532,9 +1802,31 @@ document.addEventListener("click",async function(e){
     if(st.view==="set"&&st.apiKey)aiEditing=false;
     if(t.dataset.v!=="train"&&guided.active){guided.active=false;clearInterval(guided.timer);}
     st.view=t.dataset.v;
+    editingFoodTime=null;
+    confirmDelTime=null;
     render();
     if(st.view==="set")hcStatus();
   }
+  else if(t.dataset.ftab){foodTab=t.dataset.ftab;render();}
+  else if(t.dataset.dmult){draft.mult=+t.dataset.dmult;render();}
+  else if(t.dataset.lmult){lookup.mult=+t.dataset.lmult;render();}
+  else if(t.id==="do_lookup")consultCalories();
+  else if(t.id==="add_from_lookup")addFromLookup();
+  else if(t.id==="clear_lookup"){lookup={cat:lookup.cat,img:null,text:"",res:null,mult:1,busy:false};render();}
+  else if(t.dataset.editfood){editingFoodTime=String(t.dataset.editfood);confirmDelTime=null;render();}
+  else if(t.id==="canceledit"){editingFoodTime=null;render();}
+  else if(t.dataset.saveedit)saveEditedFood(t.dataset.saveedit);
+  else if(t.dataset.efscale){
+    var sc=+t.dataset.efscale;
+    var kEl=$("#ef_kcal"),pEl=$("#ef_prot"),cbEl=$("#ef_carbs"),fEl=$("#ef_fat");
+    if(kEl)kEl.value=Math.round((Number(kEl.value)||0)*sc);
+    if(pEl)pEl.value=round1((Number(pEl.value)||0)*sc);
+    if(cbEl)cbEl.value=round1((Number(cbEl.value)||0)*sc);
+    if(fEl)fEl.value=round1((Number(fEl.value)||0)*sc);
+  }
+  else if(t.dataset.askdel){confirmDelTime=String(t.dataset.askdel);editingFoodTime=null;render();}
+  else if(t.id==="canceldel"){confirmDelTime=null;render();}
+  else if(t.dataset.delfood)deleteFoodItem(t.dataset.delfood);
   else if(t.id==="start_guided")startGuided();
   else if(t.id==="exit_guided")stopGuided();
   else if(t.id==="g_done")completeGuidedStep();
@@ -1587,10 +1879,36 @@ document.addEventListener("change",async function(e){
   var t=e.target;
   if(t.dataset.ck){st.sess.checks[t.dataset.ck]=t.checked;st.sess.start=st.sess.start||Date.now();save();render();}
   else if(t.id==="photo"&&t.files[0]){draft.img=await shrink(t.files[0]);draft.res=null;render();}
+  else if(t.id==="lphoto"&&t.files[0]){lookup.img=await shrink(t.files[0]);lookup.res=null;render();}
+  else if(t.id==="lookup_cat_sel"){lookup.cat=t.value;render();}
+  else if(t.id==="dmult_in"){draft.mult=Math.max(0.05,parseFloat(t.value)||1);render();}
+  else if(t.id==="lmult_in"){lookup.mult=Math.max(0.05,parseFloat(t.value)||1);render();}
   else if(t.id==="key"){st.apiKey=t.value.trim();save();}
   else if(t.id==="model"){st.model=t.value.trim();save();}
 });
-document.addEventListener("input",function(e){if(e.target.id==="ftxt")draft.text=e.target.value;});
+document.addEventListener("input",function(e){
+  var t=e.target;
+  if(t.id==="ftxt")draft.text=t.value;
+  else if(t.id==="ltxt")lookup.text=t.value;
+  else if(t.id==="dmult_in"&&draft.res){
+    var dm=Math.max(0.05,parseFloat(t.value)||1);
+    draft.mult=dm;
+    var r=draft.res;
+    var rk=$("#rk"),dmEl=$("#d_live_macros");
+    if(rk)rk.value=Math.round((r.baseKcal!=null?r.baseKcal:r.kcal)*dm);
+    if(dmEl)dmEl.textContent="Proteína "+round1((r.baseProtein!=null?r.baseProtein:r.protein)*dm)+" g · Carbs "+round1((r.baseCarbs!=null?r.baseCarbs:r.carbs)*dm)+" g · Grasa "+round1((r.baseFat!=null?r.baseFat:r.fat)*dm)+" g";
+  }
+  else if(t.id==="lmult_in"&&lookup.res){
+    var lm=Math.max(0.05,parseFloat(t.value)||1);
+    lookup.mult=lm;
+    var lr=lookup.res;
+    var lKcal=Math.round((lr.baseKcal!=null?lr.baseKcal:lr.kcal)*lm);
+    var lkEl=$("#l_live_kcal"),lmEl=$("#l_live_macros"),btnEl=$("#add_from_lookup");
+    if(lkEl)lkEl.textContent=lKcal+" kcal";
+    if(lmEl)lmEl.textContent="Proteína "+round1((lr.baseProtein!=null?lr.baseProtein:lr.protein)*lm)+" g · Carbs "+round1((lr.baseCarbs!=null?lr.baseCarbs:lr.carbs)*lm)+" g · Grasa "+round1((lr.baseFat!=null?lr.baseFat:lr.fat)*lm)+" g";
+    if(btnEl)btnEl.textContent="+ Añadir "+lKcal+" kcal a "+getMealCatObj(lookup.cat).name;
+  }
+});
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&st.cloud&&st.cloud.uid)cloudPull(true);});
 setInterval(function(){
   var lt=document.getElementById("live_timer");
