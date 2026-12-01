@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="es">
 <head>
@@ -70,6 +69,7 @@ h2{font-size:1.15rem;margin-top:1.2em}
 
 /* Línea del tiempo de días */
 .tl-card{padding:12px 10px}
+.tl-card.editing{border-color:var(--sageD);box-shadow:0 0 0 2px rgba(138,164,124,.2)}
 .tl-scroll{
   display:flex;align-items:flex-start;gap:4px;overflow-x:auto;
   padding:8px 4px 4px;position:relative;
@@ -105,6 +105,10 @@ h2{font-size:1.15rem;margin-top:1.2em}
 .tl-day{font-size:.72rem;color:var(--soft);margin-top:5px;line-height:1.15}
 .tl-lbl{font-size:.76rem;font-weight:700;color:var(--ink);margin-top:1px;line-height:1.15}
 .tl-step.active .tl-day,.tl-step.active .tl-lbl{color:var(--sageD)}
+.tl-edit-bar{
+  margin-top:8px;padding:8px;border-radius:10px;background:var(--bg);
+  border:1px dashed var(--sageD);display:flex;gap:6px;flex-wrap:wrap;align-items:center;
+}
 .skip-rest-btn{
   padding:6px 12px;border-radius:99px;border:1px solid var(--sageD);
   background:var(--bg);color:var(--sageD);font:inherit;font-size:.84rem;
@@ -126,7 +130,7 @@ button.main{
 }
 button.main.moon-main{background:var(--sakuraD);color:#fff}
 button.alt{padding:8px 12px;border-radius:10px;border:1px solid var(--sageD);background:none;color:var(--ink);font:inherit;cursor:pointer}
-textarea,input[type=text],input[type=password],input[type=email],input[type=number],select{
+textarea,input[type=text],input[type=password],input[type=email],input[type=number],input[type=date],select{
   width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);
   background:var(--bg);color:var(--ink);font:inherit;
 }
@@ -686,18 +690,56 @@ function getPhaseTimeline(phaseId){
   return steps;
 }
 
-function getPhaseState(phaseId){
-  if(!st.phaseProgress[phaseId]){
-    var initStep=0;
-    if(phaseId===st.phase&&typeof st.timelineStep==="number"){
-      initStep=st.timelineStep;
-    }else if(phaseId===st.phase&&(st.day||0)>0){
-      initStep=Math.max(0,(st.day*2)-1);
-    }
-    st.phaseProgress[phaseId]={step:initStep,completed:{}};
+function syncTimelineFromLog(phaseId,force){
+  var tl=getPhaseTimeline(phaseId);
+  var ps=st.phaseProgress[phaseId];
+  if(!ps){
+    ps={step:0,completed:{},manual:false};
+    st.phaseProgress[phaseId]=ps;
   }
-  if(!st.phaseProgress[phaseId].completed)st.phaseProgress[phaseId].completed={};
-  return st.phaseProgress[phaseId];
+  if(!ps.completed)ps.completed={};
+  if(ps.manual&&!force)return ps;
+
+  var pTag="Fase "+phaseId+" ·";
+  var logs=(st.log||[]).filter(function(l){
+    return l&&!l.moon&&String(l.title||"").indexOf(pTag)===0;
+  });
+
+  if(force)ps.completed={};
+
+  var matchedAny=false;
+  tl.forEach(function(s){
+    if(s.type!=="workout")return;
+    var c=s.code;
+    var found=logs.some(function(l){
+      var t=String(l.title||"");
+      return t.indexOf("· "+c+" ·")!==-1||t.indexOf("Día "+c+" ")!==-1||t.slice(-("Día "+c).length)==="Día "+c;
+    });
+    if(found){
+      ps.completed[s.idx]=true;
+      matchedAny=true;
+    }
+  });
+
+  if(matchedAny){
+    var firstPending=0;
+    for(var i=0;i<tl.length;i++){
+      if(!ps.completed[i]){firstPending=i;break;}
+    }
+    if(force||ps.step===0){
+      ps.step=firstPending;
+    }
+  }
+  return ps;
+}
+
+function getPhaseState(phaseId){
+  var existed=!!st.phaseProgress[phaseId];
+  var ps=syncTimelineFromLog(phaseId,false);
+  if(!existed&&phaseId===st.phase&&typeof st.timelineStep==="number"&&st.timelineStep>ps.step){
+    ps.step=st.timelineStep;
+  }
+  return ps;
 }
 
 function getCurrentTimelineStep(){
@@ -793,6 +835,10 @@ var lookup={cat:defaultMealCat(),img:null,text:"",res:null,mult:1,modText:"",bus
 var editingFoodTime=null;
 var editDraft=null;
 var confirmDelTime=null;
+var tlEditing=false;
+var editingLogIdx=null;
+var logEditDraft=null;
+var confirmDelLogIdx=null;
 var syncTimer=null;
 
 function uniqueFoodTime(){
@@ -822,6 +868,13 @@ function esc(s){
   });
 }
 function round1(n){return Math.round((Number(n)||0)*10)/10;}
+function toDateInputVal(ts){
+  var d=new Date(ts||Date.now());
+  var y=d.getFullYear();
+  var m=String(d.getMonth()+1).padStart(2,"0");
+  var day=String(d.getDate()).padStart(2,"0");
+  return y+"-"+m+"-"+day;
+}
 
 function vibrateFinish(){
   try{if(navigator.vibrate)navigator.vibrate([250,110,250,110,400]);}catch(e){}
@@ -1008,6 +1061,7 @@ function mergeState(remote){
       aiEditing=false;
     }
   }
+  syncTimelineFromLog(st.phase,false);
 }
 
 async function cloudPush(silent){
@@ -1155,6 +1209,68 @@ function renderGamificationProg(){
     '</div>';
 }
 
+function enhanceSessionsCard(){
+  if(st.view!=="prog")return;
+  var headings=document.querySelectorAll("#app h2");
+  var sesHeading=null;
+  for(var i=0;i<headings.length;i++){
+    if(headings[i].textContent.trim().toLowerCase().indexOf("sesiones")===0){
+      sesHeading=headings[i];
+      break;
+    }
+  }
+  if(!sesHeading)return;
+  var card=sesHeading.nextElementSibling;
+  if(!card||!card.classList.contains("card"))return;
+
+  if(editingLogIdx!==null&&logEditDraft&&st.log[editingLogIdx]){
+    var editBox=document.createElement("div");
+    editBox.className="edit-food-box";
+    editBox.style.marginBottom="10px";
+    editBox.innerHTML='<div class="card-head"><b>✏️ Editar sesión</b><span class="tag">'+esc(logEditDraft.date)+'</span></div>'+
+      '<p style="margin:6px 0"><label class="note">Rutina / Nombre</label><input type="text" id="el_title" value="'+esc(logEditDraft.title)+'"></p>'+
+      '<div class="macro-grid" style="grid-template-columns:1fr 1fr">'+
+        '<div><label class="note">Fecha</label><input type="date" id="el_date" value="'+esc(logEditDraft.date)+'"></div>'+
+        '<div><label class="note">Duración (min)</label><input type="number" id="el_dur" value="'+Math.round(logEditDraft.durationMin||0)+'"></div>'+
+      '</div>'+
+      '<div class="macro-grid" style="grid-template-columns:1fr 1fr;margin-top:6px">'+
+        '<div><label class="note">Pulso prom (lpm)</label><input type="number" id="el_hravg" placeholder="Opcional" value="'+(logEditDraft.hrAvg||"")+'"></div>'+
+        '<div><label class="note">Pulso máx (lpm)</label><input type="number" id="el_hrmax" placeholder="Opcional" value="'+(logEditDraft.hrMax||"")+'"></div>'+
+      '</div>'+
+      '<div style="display:flex;gap:8px;margin-top:10px">'+
+        '<button type="button" class="main" id="save_log_edit" style="flex:1;margin-top:0;padding:10px">Guardar cambios</button>'+
+        '<button type="button" class="alt" id="cancel_log_edit">Cancelar</button>'+
+      '</div>';
+    card.insertBefore(editBox,card.firstChild);
+  }
+
+  var rows=card.querySelectorAll(".row");
+  var totalLogs=st.log.length;
+  rows.forEach(function(row,rIdx){
+    var bEl=row.querySelector("b");
+    var titleTxt=bEl?bEl.textContent.trim():"";
+    var logIdx=totalLogs-1-rIdx;
+    if(logIdx<0||logIdx>=totalLogs||st.log[logIdx].title!==titleTxt){
+      for(var j=totalLogs-1;j>=0;j--){
+        if(st.log[j].title===titleTxt){logIdx=j;break;}
+      }
+    }
+    if(logIdx<0||logIdx>=totalLogs)return;
+
+    var wrap=document.createElement("div");
+    wrap.className="act-btns";
+    wrap.style.marginLeft="4px";
+    if(confirmDelLogIdx===logIdx){
+      wrap.innerHTML='<button type="button" class="p-chip on" style="background:var(--sakuraD);border-color:var(--sakuraD)" data-dellog="'+logIdx+'">Borrar</button>'+
+        '<button type="button" class="p-chip" id="canceldellog">No</button>';
+    }else{
+      wrap.innerHTML='<button type="button" class="mini-btn" data-editlog="'+logIdx+'" title="Editar sesión">✏️</button>'+
+        '<button type="button" class="mini-btn danger" data-askdellog="'+logIdx+'" title="Eliminar sesión">🗑️</button>';
+    }
+    row.appendChild(wrap);
+  });
+}
+
 function render(){
   try{
     applyPhaseTheme();
@@ -1171,6 +1287,7 @@ function render(){
     }
     else html=vSet();
     $("#app").innerHTML=html;
+    if(st.view==="prog")enhanceSessionsCard();
     save();
     if(window.afterRender)window.afterRender();
   }catch(err){
@@ -1338,12 +1455,22 @@ function vTrain(){
     '</button>';
   }).join("");
 
+  var tlEditBarHtml="";
+  if(tlEditing){
+    var curDone=!!ps.completed[step.idx];
+    tlEditBarHtml='<div class="tl-edit-bar">'+
+      '<span class="note" style="width:100%"><b>Modo edición:</b> Toca un círculo para ver/elegir ese día y márcalo abajo:</span>'+
+      '<button type="button" class="p-chip '+(curDone?"on":"")+'" id="tl_toggle_done">'+(curDone?"✓ Día "+step.dayNum+" hecho (quitar)":"Marcar Día "+step.dayNum+" hecho ✓")+'</button>'+
+      '<button type="button" class="p-chip" id="tl_sync_hist">↻ Sincronizar con historial</button>'+
+    '</div>';
+  }
+
   var topActionHtml="";
   if(isRest){
     topActionHtml='<div class="quote-box">🌿 “'+esc(step.restPlan.quote)+'”</div>'+
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap">'+
         '<span class="tag">Día '+step.dayNum+' · Descanso activo</span>'+
-        '<button type="button" class="skip-rest-btn" id="skip_rest">Saltar descanso activo</button>'+
+        '<button type="button" class="skip-rest-btn" id="skip_rest">Saltar descanso activo ⏭️</button>'+
       '</div>';
   }else{
     topActionHtml='<div class="quote-box">“'+esc(pTh.quote)+'”</div>'+
@@ -1375,9 +1502,13 @@ function vTrain(){
       '<p class="note">'+p.desc+'</p>'+
       topActionHtml+
     '</div>'+
-    '<div class="card tl-card">'+
-      '<div class="card-head" style="margin-bottom:4px"><b>🗓️ Línea del tiempo</b><span class="note">Toca un día para ver su rutina</span></div>'+
+    '<div class="card tl-card '+(tlEditing?"editing":"")+'">'+
+      '<div class="card-head" style="margin-bottom:4px">'+
+        '<b>🗓️ Línea del tiempo</b>'+
+        '<button type="button" class="alt" id="toggle_tledit" style="padding:4px 10px;font-size:.82rem">'+(tlEditing?"✓ Listo":"✏️ Editar")+'</button>'+
+      '</div>'+
       '<div class="tl-scroll">'+tlHtml+'</div>'+
+      tlEditBarHtml+
     '</div>'+
     renderChallengeCard()+
     bodyListHtml;
@@ -2011,6 +2142,46 @@ function deleteFoodItem(timeKey){
   render();
 }
 
+function saveEditedLog(){
+  if(editingLogIdx===null||!logEditDraft||!st.log[editingLogIdx])return;
+  var item=st.log[editingLogIdx];
+  var newTitle=(logEditDraft.title||"").trim()||item.title;
+  var dur=Math.max(1,Math.round(Number(logEditDraft.durationMin)||item.durationMin||1));
+  var oldD=new Date(item.start||Date.now());
+  var parts=String(logEditDraft.date||"").split("-");
+  if(parts.length===3){
+    oldD.setFullYear(+parts[0],(+parts[1])-1,+parts[2]);
+  }
+  item.title=newTitle;
+  item.start=oldD.getTime();
+  item.durationMin=dur;
+  item.end=item.start+(dur*60000);
+  var hAvg=Number(logEditDraft.hrAvg);
+  var hMax=Number(logEditDraft.hrMax);
+  if(hAvg>0){
+    item.hr={avg:Math.round(hAvg),max:Math.round(hMax>0?hMax:hAvg)};
+  }else{
+    delete item.hr;
+  }
+  st.log.sort(function(a,b){return a.start-b.start;});
+  editingLogIdx=null;
+  logEditDraft=null;
+  syncTimelineFromLog(st.phase,false);
+  toast("Sesión actualizada ✓");
+  render();
+}
+
+function deleteLogItem(idx){
+  if(idx<0||idx>=st.log.length)return;
+  st.log.splice(idx,1);
+  confirmDelLogIdx=null;
+  editingLogIdx=null;
+  logEditDraft=null;
+  syncTimelineFromLog(st.phase,false);
+  toast("Sesión eliminada ✓");
+  render();
+}
+
 function completeOrSkipRest(markDone){
   var cur=getCurrentTimelineStep();
   if(cur.step.type!=="rest")return;
@@ -2126,12 +2297,57 @@ document.addEventListener("click",async function(e){
     editingFoodTime=null;
     editDraft=null;
     confirmDelTime=null;
+    editingLogIdx=null;
+    logEditDraft=null;
+    confirmDelLogIdx=null;
     render();
     if(st.view==="set")hcStatus();
+  }
+  else if(t.id==="toggle_tledit"){tlEditing=!tlEditing;render();}
+  else if(t.id==="tl_toggle_done"){
+    var cTl=getCurrentTimelineStep();
+    cTl.ps.manual=true;
+    var wasDone=!!cTl.ps.completed[cTl.step.idx];
+    cTl.ps.completed[cTl.step.idx]=!wasDone;
+    if(!wasDone){
+      setTimelineStep(cTl.step.idx+1);
+      toast("Día marcado como hecho ✓ · Avanzado al siguiente día");
+    }else{
+      toast("Marca quitada");
+    }
+    render();
+  }
+  else if(t.id==="tl_sync_hist"){
+    var psSync=syncTimelineFromLog(st.phase,true);
+    psSync.manual=false;
+    getCurrentTimelineStep();
+    toast("Línea del tiempo sincronizada con historial ✓");
+    render();
   }
   else if(t.dataset.tlstep!==undefined){setTimelineStep(+t.dataset.tlstep);render();}
   else if(t.id==="skip_rest")completeOrSkipRest(false);
   else if(t.id==="complete_rest")completeOrSkipRest(true);
+  else if(t.dataset.editlog!==undefined){
+    var li=+t.dataset.editlog;
+    var lItem=st.log[li];
+    if(lItem){
+      editingLogIdx=li;
+      confirmDelLogIdx=null;
+      logEditDraft={
+        title:lItem.title||"",
+        date:toDateInputVal(lItem.start),
+        durationMin:lItem.durationMin||1,
+        hrAvg:(lItem.hr&&lItem.hr.avg)||"",
+        hrMax:(lItem.hr&&lItem.hr.max)||""
+      };
+      render();
+    }
+  }
+  else if(t.id==="save_log_edit")saveEditedLog();
+  else if(t.id==="cancel_log_edit"){editingLogIdx=null;logEditDraft=null;render();}
+  else if(t.dataset.askdellog!==undefined){confirmDelLogIdx=+t.dataset.askdellog;editingLogIdx=null;logEditDraft=null;render();}
+  else if(t.id==="canceldellog"){confirmDelLogIdx=null;render();}
+  else if(t.dataset.dellog!==undefined)deleteLogItem(+t.dataset.dellog);
   else if(t.dataset.ftab){foodTab=t.dataset.ftab;render();}
   else if(t.dataset.dmult){draft.mult=+t.dataset.dmult;render();}
   else if(t.dataset.lmult){lookup.mult=+t.dataset.lmult;render();}
@@ -2208,6 +2424,7 @@ document.addEventListener("click",async function(e){
   else if(t.dataset.mday!==undefined){st.moonDay=+t.dataset.mday;st.sess={checks:{},sets:{},start:null};st.openEx=null;render();}
   else if(t.dataset.ph){
     st.phase=+t.dataset.ph;
+    tlEditing=false;
     getCurrentTimelineStep();
     st.sess={checks:{},sets:{},start:null};
     st.openEx=null;
@@ -2237,6 +2454,7 @@ document.addEventListener("change",async function(e){
   else if(t.id==="lphoto"&&t.files[0]){lookup.img=await shrink(t.files[0]);lookup.res=null;render();}
   else if(t.id==="lookup_cat_sel"){lookup.cat=t.value;render();}
   else if(t.id==="ef_cat"&&editDraft){editDraft.mealCat=t.value;}
+  else if(t.id==="el_date"&&logEditDraft){logEditDraft.date=t.value;}
   else if(t.id==="dmult_in"){draft.mult=Math.max(0.05,parseFloat(t.value)||1);render();}
   else if(t.id==="lmult_in"){lookup.mult=Math.max(0.05,parseFloat(t.value)||1);render();}
   else if(t.id==="key"){st.apiKey=t.value.trim();save();}
@@ -2248,6 +2466,10 @@ document.addEventListener("input",function(e){
   else if(t.id==="ltxt")lookup.text=t.value;
   else if(t.id==="d_mod_txt")draft.modText=t.value;
   else if(t.id==="l_mod_txt")lookup.modText=t.value;
+  else if(t.id==="el_title"&&logEditDraft)logEditDraft.title=t.value;
+  else if(t.id==="el_dur"&&logEditDraft)logEditDraft.durationMin=Number(t.value)||1;
+  else if(t.id==="el_hravg"&&logEditDraft)logEditDraft.hrAvg=t.value;
+  else if(t.id==="el_hrmax"&&logEditDraft)logEditDraft.hrMax=t.value;
   else if(t.id==="ef_name"&&editDraft)editDraft.name=t.value;
   else if(t.id==="ef_kcal"&&editDraft)editDraft.kcal=Number(t.value)||0;
   else if(t.id==="ef_prot"&&editDraft)editDraft.protein=Number(t.value)||0;
