@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="es">
 <head>
@@ -21,12 +22,12 @@
   box-sizing:border-box;
   -webkit-tap-highlight-color:transparent;
 }
-button,.chip,.meal-row,.set,.fav-chip,.sub-tab{
+button,.chip,.meal-row,.set,.fav-chip,.sub-tab,.tl-step{
   user-select:none;
   -webkit-user-select:none;
   outline:none;
 }
-button:active,.chip:active,.meal-row:active,.set:active,.sub-tab:active{
+button:active,.chip:active,.meal-row:active,.set:active,.sub-tab:active,.tl-step:active{
   opacity:.82;
 }
 html,body{margin:0}
@@ -66,6 +67,50 @@ h2{font-size:1.15rem;margin-top:1.2em}
 }
 .chip.on{background:var(--sage);color:#fff;border-color:var(--sage)}
 .chip.moon-chip.on{background:var(--sakuraD);color:#fff;border-color:var(--sakuraD)}
+
+/* Línea del tiempo de días */
+.tl-card{padding:12px 10px}
+.tl-scroll{
+  display:flex;align-items:flex-start;gap:4px;overflow-x:auto;
+  padding:8px 4px 4px;position:relative;
+}
+.tl-step{
+  flex:1;min-width:68px;display:flex;flex-direction:column;align-items:center;
+  text-align:center;cursor:pointer;position:relative;background:none;border:0;
+  color:var(--ink);font:inherit;padding:0 2px;
+}
+.tl-step::before{
+  content:"";position:absolute;top:19px;left:0;right:0;height:3px;
+  background:var(--line);z-index:0;
+}
+.tl-step:first-child::before{left:50%}
+.tl-step:last-child::before{right:50%}
+.tl-step.done::before{background:var(--sage)}
+.tl-circle{
+  width:38px;height:38px;border-radius:99px;border:2px solid var(--line);
+  background:var(--bg);color:var(--soft);font-weight:700;font-size:.92rem;
+  display:flex;align-items:center;justify-content:center;position:relative;z-index:1;
+  transition:transform .15s ease,background .15s ease,border-color .15s ease;
+}
+.tl-step.rest .tl-circle{
+  border-style:dashed;font-size:.95rem;
+}
+.tl-step.done .tl-circle{
+  background:var(--sage);border-color:var(--sage);border-style:solid;color:#fff;
+}
+.tl-step.active .tl-circle{
+  background:var(--sageD);border-color:var(--sageD);border-style:solid;color:#fff;
+  transform:scale(1.1);box-shadow:0 0 0 4px rgba(138,164,124,.25);
+}
+.tl-day{font-size:.72rem;color:var(--soft);margin-top:5px;line-height:1.15}
+.tl-lbl{font-size:.76rem;font-weight:700;color:var(--ink);margin-top:1px;line-height:1.15}
+.tl-step.active .tl-day,.tl-step.active .tl-lbl{color:var(--sageD)}
+.skip-rest-btn{
+  padding:6px 12px;border-radius:99px;border:1px solid var(--sageD);
+  background:var(--bg);color:var(--sageD);font:inherit;font-size:.84rem;
+  font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px;
+}
+
 .row{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px dashed var(--line)}
 .row:last-child{border:0}
 .row input[type=checkbox]{width:22px;height:22px;accent-color:var(--sageD);flex:none;margin-top:2px}
@@ -219,6 +264,8 @@ window.st=Object.assign({
   view:"train",
   phase:1,
   day:0,
+  timelineStep:null,
+  phaseProgress:{},
   moonMode:false,
   moonDay:0,
   sess:{checks:{},sets:{},start:null},
@@ -249,6 +296,7 @@ st.cloud.apiKey=window.CFG.key;
 st.cloud.projectId=window.CFG.proj;
 st.hc=Object.assign({available:false,granted:false},st.hc||{});
 st.challenge=Object.assign({week:"",count:0,claimed:false},st.challenge||{});
+if(!st.phaseProgress||typeof st.phaseProgress!=="object")st.phaseProgress={};
 if(!Array.isArray(st.food))st.food=[];
 if(!Array.isArray(st.favorites))st.favorites=[];
 if(!Array.isArray(st.log))st.log=[];
@@ -425,7 +473,7 @@ function getMealCatObj(id){
   return MEAL_CATS.find(function(c){return c.id===id;})||MEAL_CATS[0];
 }
 
-/* ===== DATOS ===== */
+/* ===== DATOS DE ENTRENAMIENTO Y DESCANSO ACTIVO ===== */
 var WARM=[
   ["Círculos de cadera","10 por lado, grandes y lentos"],
   ["Gato-vaca","10 repeticiones, coordina con la respiración"],
@@ -443,11 +491,51 @@ var COOL=[
   ["Postura del niño","40 s, respira profundo"],
   ["Cobra suave","20 s, sin dolor en espalda baja"]
 ];
+
+var ACTIVE_REST_PLANS=[
+  {
+    quote:"El músculo no crece mientras entrenas, sino mientras descansas y te recuperas.",
+    items:[
+      ["Caminata ligera al aire libre o en banda","20-30 min a paso cómodo para activar la circulación"],
+      ["Círculos de cadera y gato-vaca","5 min suaves para lubricar articulaciones"],
+      ["Figura 4 (glúteo) e isquiotibiales","30 s por lado, sin forzar el estiramiento"],
+      ["Hidratación y respiración profunda","Toma agua suficiente y haz 5 respiraciones lentas"]
+    ]
+  },
+  {
+    quote:"Moverte suave hoy oxigena tus músculos para volver más fuerte en la siguiente sesión.",
+    items:[
+      ["Caminata tranquila o paseo relajado","20 min a ritmo conversacional"],
+      ["Postura del niño","45 s para descomprimir la espalda baja"],
+      ["Estiramiento de flexor de cadera","30 s por pierna, respiración lenta"],
+      ["Automasaje suave o descanso de piernas","5 min soltando tensión acumulada"]
+    ]
+  },
+  {
+    quote:"El descanso activo también es parte del entrenamiento: honra tu recuperación.",
+    items:[
+      ["Caminata recreativa o bici muy suave","20-25 min a intensidad baja"],
+      ["Cobra suave y movilidad de columna","3 rondas de 20 s"],
+      ["Cuádriceps de pie y pantorrillas","30 s por pierna"],
+      ["Piernas elevadas en la pared","3-5 min para descansar y desinflamar piernas"]
+    ]
+  },
+  {
+    quote:"Bajar el ritmo hoy es lo que te permite mantener la constancia todo el mes.",
+    items:[
+      ["Caminata suave al aire libre","20-30 min desconectando de la rutina"],
+      ["Movilidad articular completa","6 min de hombros, cadera y tobillos"],
+      ["Sentadilla profunda con pausa suave","5 reps lentas solo para abrir cadera"],
+      ["Estiramiento general antes de dormir","5 min relajando todo el cuerpo"]
+    ]
+  }
+];
+
 function E(n,s,r,t){return{n:n,s:s,r:r,t:t};}
 var PHASES=[
   {
     id:1,name:"Fase 1",sub:"Sin bandas · semanas 1-4",
-    desc:"Aprende la técnica y siente el glúteo. 3 días por semana (L-X-V o similar), con un día de descanso entre sesiones. Meta: completar todas las series con buena forma y sin quedarte vacía. Sube 1 repetición por semana.",
+    desc:"Aprende la técnica y siente el glúteo. 3 días por semana (L-X-V o similar), con un día de descanso activo entre sesiones. Meta: completar todas las series con buena forma y sin quedarte vacía.",
     days:[
       {n:"A · Glúteo y pierna",ex:[
         E("Sentadilla",3,"12-15","Baja en 3 s, rodillas siguen la punta del pie"),
@@ -473,7 +561,7 @@ var PHASES=[
   },
   {
     id:2,name:"Fase 2",sub:"Bandas ligeras · semanas 5-8",
-    desc:"Mismos patrones, ahora con resistencia. 3 días por semana. Sube a la siguiente banda cuando las últimas repeticiones te salgan fáciles. Aquí empieza a crecer el glúteo de verdad.",
+    desc:"Mismos patrones, ahora con resistencia. 3 días por semana con descanso activo entre sesiones. Sube a la siguiente banda cuando las últimas repeticiones te salgan fáciles.",
     days:[
       {n:"A · Glúteo y pierna",ex:[
         E("Sentadilla con banda sobre rodillas",4,"12-15","Empuja rodillas hacia afuera"),
@@ -499,7 +587,7 @@ var PHASES=[
   },
   {
     id:3,name:"Fase 3",sub:"Bandas fuertes + tempo · semanas 9-12",
-    desc:"4 días por semana: 2 de pierna/glúteo, 1 de tren superior y 1 de glúteo + core. Usa tempo lento (3 s bajando) y pausas arriba. Banda más fuerte o doble banda.",
+    desc:"4 días por semana intercalados con descanso activo: 2 de pierna/glúteo, 1 de tren superior y 1 de glúteo + core. Usa tempo lento (3 s bajando) y pausas arriba.",
     days:[
       {n:"1 · Glúteo pesado",ex:[
         E("Hip thrust con banda fuerte",4,"10-12","Pausa 2 s, bajada 3 s"),
@@ -532,7 +620,7 @@ var PHASES=[
   },
   {
     id:4,name:"Fase 4",sub:"Carga extra · semana 13 en adelante",
-    desc:"Suma peso real: mochila con libros, mancuernas o botellas de agua. 4 días por semana. Cuando una carga te permita pasar de 12 repeticiones en todas las series, súbele peso. Cada 6-8 semanas, una semana más ligera para recuperarte.",
+    desc:"Suma peso real: mochila con libros, mancuernas o botellas de agua. 4 días por semana intercalados con descanso activo.",
     days:[
       {n:"1 · Glúteo pesado",ex:[
         E("Hip thrust con mochila/mancuerna",4,"8-12","Carga sobre la cadera, pausa 2 s"),
@@ -562,6 +650,77 @@ var PHASES=[
     ]
   }
 ];
+
+/* ===== LÍNEA DEL TIEMPO POR FASE ===== */
+function getPhaseTimeline(phaseId){
+  var p=PHASES.find(function(x){return x.id===phaseId;})||PHASES[0];
+  var steps=[];
+  p.days.forEach(function(d,wIdx){
+    var code=String(d.n.split("·")[0]||"").trim();
+    var shortLabel="Día "+code;
+    var dayNumW=wIdx*2+1;
+    steps.push({
+      idx:wIdx*2,
+      dayNum:dayNumW,
+      type:"workout",
+      workoutIdx:wIdx,
+      code:code,
+      shortLabel:shortLabel,
+      btnLabel:"Día "+dayNumW+" · Iniciar Día "+code,
+      fullTitle:"Día "+dayNumW+" · Día "+d.n,
+      dayObj:d
+    });
+    var dayNumR=wIdx*2+2;
+    var restPlan=ACTIVE_REST_PLANS[wIdx%ACTIVE_REST_PLANS.length];
+    steps.push({
+      idx:wIdx*2+1,
+      dayNum:dayNumR,
+      type:"rest",
+      workoutIdx:wIdx,
+      code:"🌿",
+      shortLabel:"Descanso",
+      fullTitle:"Día "+dayNumR+" · Descanso activo",
+      restPlan:restPlan
+    });
+  });
+  return steps;
+}
+
+function getPhaseState(phaseId){
+  if(!st.phaseProgress[phaseId]){
+    var initStep=0;
+    if(phaseId===st.phase&&typeof st.timelineStep==="number"){
+      initStep=st.timelineStep;
+    }else if(phaseId===st.phase&&(st.day||0)>0){
+      initStep=Math.max(0,(st.day*2)-1);
+    }
+    st.phaseProgress[phaseId]={step:initStep,completed:{}};
+  }
+  if(!st.phaseProgress[phaseId].completed)st.phaseProgress[phaseId].completed={};
+  return st.phaseProgress[phaseId];
+}
+
+function getCurrentTimelineStep(){
+  var tl=getPhaseTimeline(st.phase);
+  var ps=getPhaseState(st.phase);
+  var idx=ps.step||0;
+  if(idx<0||idx>=tl.length){idx=0;ps.step=0;}
+  st.timelineStep=idx;
+  st.day=tl[idx].workoutIdx;
+  return{tl:tl,ps:ps,step:tl[idx]};
+}
+
+function setTimelineStep(newIdx){
+  var tl=getPhaseTimeline(st.phase);
+  var ps=getPhaseState(st.phase);
+  var safeIdx=((newIdx%tl.length)+tl.length)%tl.length;
+  ps.step=safeIdx;
+  st.timelineStep=safeIdx;
+  st.day=tl[safeIdx].workoutIdx;
+  st.sess={checks:{},sets:{},start:null};
+  st.openEx=null;
+  return tl[safeIdx];
+}
 
 /* ===== MOON CYCLE (5 DÍAS DE ALIVIO MENSTRUAL) ===== */
 var MOON_DAYS=[
@@ -701,15 +860,21 @@ function buildGuidedSteps(){
       }
     });
   }else{
-    var p=PHASES.find(function(x){return x.id===st.phase;})||PHASES[0];
-    var d=p.days[st.day]||p.days[0];
+    var cur=getCurrentTimelineStep();
+    if(cur.step.type==="rest"){
+      cur.step.restPlan.items.forEach(function(item,i){
+        steps.push({type:"ck",key:"r"+i,block:cur.step.fullTitle,name:item[0],sub:item[1],tip:"Mantén un ritmo suave y respira profundo."});
+      });
+      return steps;
+    }
+    var d=cur.step.dayObj;
     WARM.forEach(function(w,i){
       steps.push({type:"ck",key:"w"+i,block:"Calentamiento",name:w[0],sub:w[1],tip:"Respira fluido y prepara tus articulaciones."});
     });
     d.ex.forEach(function(e,i){
       var key="e"+i;
       for(var s=1;s<=e.s;s++){
-        steps.push({type:"set",key:key,setNum:s,totalSets:e.s,block:d.n,name:e.n,sub:"Serie "+s+" de "+e.s+" · "+e.r,tip:e.t});
+        steps.push({type:"set",key:key,setNum:s,totalSets:e.s,block:cur.step.fullTitle,name:e.n,sub:"Serie "+s+" de "+e.s+" · "+e.r,tip:e.t});
       }
     });
     COOL.forEach(function(c,i){
@@ -825,6 +990,8 @@ function mergeState(remote){
     if(Array.isArray(remote.food))st.food=remote.food;
     if(remote.phase)st.phase=remote.phase;
     if(typeof remote.day==="number")st.day=remote.day;
+    if(typeof remote.timelineStep==="number")st.timelineStep=remote.timelineStep;
+    if(remote.phaseProgress&&typeof remote.phaseProgress==="object")st.phaseProgress=remote.phaseProgress;
     if(typeof remote.moonMode==="boolean")st.moonMode=remote.moonMode;
     if(typeof remote.moonDay==="number")st.moonDay=remote.moonDay;
     if(remote.goal)st.goal=remote.goal;
@@ -849,7 +1016,8 @@ async function cloudPush(silent){
   var pid=c.projectId||window.CFG.proj;
   if(!ak||!pid||!c.uid||!c.idToken)return;
   var payload={
-    phase:st.phase,day:st.day,moonMode:st.moonMode,moonDay:st.moonDay,
+    phase:st.phase,day:st.day,timelineStep:st.timelineStep,phaseProgress:st.phaseProgress,
+    moonMode:st.moonMode,moonDay:st.moonDay,
     sess:st.sess,food:st.food,favorites:st.favorites,log:st.log,meas:st.meas,goal:st.goal,
     bestStreak:st.bestStreak,challenge:st.challenge,xpBonus:st.xpBonus,
     notif:st.notif,apiKey:st.apiKey,model:st.model,updatedAt:st.updatedAt||Date.now()
@@ -1151,28 +1319,68 @@ function vTrain(){
 
   var p=PHASES.find(function(x){return x.id===st.phase;})||PHASES[0];
   var pTh=PHASE_THEMES[p.id]||PHASE_THEMES[1];
-  var d=p.days[st.day]||p.days[0];
+  var cur=getCurrentTimelineStep();
+  var tl=cur.tl,ps=cur.ps,step=cur.step;
+  var isRest=(step.type==="rest");
+
   var pChips=PHASES.map(function(x){
     return '<button class="chip '+(x.id===st.phase?"on":"")+'" data-ph="'+x.id+'">'+x.name+'</button>';
   }).join("");
-  var dChips=p.days.map(function(x,i){
-    return '<button class="chip '+(i===st.day?"on":"")+'" data-day="'+i+'">'+x.n+'</button>';
+
+  var tlHtml=tl.map(function(s){
+    var isActive=(s.idx===step.idx);
+    var isDone=!!ps.completed[s.idx];
+    var iconTxt=isDone?"✓":(s.type==="rest"?"🌿":s.code);
+    return '<button type="button" class="tl-step '+(s.type==="rest"?"rest":"")+' '+(isDone?"done":"")+' '+(isActive?"active":"")+'" data-tlstep="'+s.idx+'">'+
+      '<div class="tl-circle">'+iconTxt+'</div>'+
+      '<span class="tl-day">Día '+s.dayNum+'</span>'+
+      '<span class="tl-lbl">'+esc(s.shortLabel)+'</span>'+
+    '</button>';
   }).join("");
+
+  var topActionHtml="";
+  if(isRest){
+    topActionHtml='<div class="quote-box">🌿 “'+esc(step.restPlan.quote)+'”</div>'+
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap">'+
+        '<span class="tag">Día '+step.dayNum+' · Descanso activo</span>'+
+        '<button type="button" class="skip-rest-btn" id="skip_rest">Saltar descanso activo</button>'+
+      '</div>';
+  }else{
+    topActionHtml='<div class="quote-box">“'+esc(pTh.quote)+'”</div>'+
+      '<button class="main" id="start_guided">'+esc(step.btnLabel)+'</button>';
+  }
+
+  var bodyListHtml="";
+  if(isRest){
+    bodyListHtml='<h2>'+esc(step.fullTitle)+'</h2>'+
+      '<div class="card">'+
+        '<p class="note" style="margin-top:0">Actividades suaves sugeridas para hoy (opcionales):</p>'+
+        renderPrepList(step.restPlan.items,"r")+
+      '</div>'+
+      '<button class="main" id="complete_rest">Completar descanso y pasar al Día '+(step.dayNum+1)+' ✓</button>'+
+      '<p class="note">Si prefieres entrenar hoy, toca “Saltar descanso activo” arriba o elige otro círculo en la línea del tiempo.</p>';
+  }else{
+    var d=step.dayObj;
+    bodyListHtml='<h2>Calentamiento (6 min)</h2><div class="card">'+renderPrepList(WARM,"w")+'</div>'+
+      '<h2>'+esc(step.fullTitle)+'</h2><div class="card">'+renderExList(d.ex,"e",false)+'</div>'+
+      '<h2>Estiramiento (6 min)</h2><div class="card">'+renderPrepList(COOL,"c")+'</div>'+
+      '<button class="main" id="finish">Terminar y guardar sesión</button>'+
+      '<p class="note">Se guarda en tu historial, avanza tu línea del tiempo y sincroniza con Galaxy Watch 7 / Samsung Health. Sesiones guardadas: '+st.log.length+'</p>';
+  }
+
   return header+
     '<div class="chips">'+pChips+'</div>'+
     '<div class="card">'+
-      '<h3>'+p.name+'</h3><span class="tag">'+p.sub+'</span>'+
+      '<div class="card-head"><h3>'+p.name+'</h3><span class="tag">'+p.sub+'</span></div>'+
       '<p class="note">'+p.desc+'</p>'+
-      '<div class="quote-box">“'+esc(pTh.quote)+'”</div>'+
-      '<button class="main" id="start_guided">Iniciar modo guiado paso a paso</button>'+
+      topActionHtml+
+    '</div>'+
+    '<div class="card tl-card">'+
+      '<div class="card-head" style="margin-bottom:4px"><b>🗓️ Línea del tiempo</b><span class="note">Toca un día para ver su rutina</span></div>'+
+      '<div class="tl-scroll">'+tlHtml+'</div>'+
     '</div>'+
     renderChallengeCard()+
-    '<div class="chips">'+dChips+'</div>'+
-    '<h2>Calentamiento (6 min)</h2><div class="card">'+renderPrepList(WARM,"w")+'</div>'+
-    '<h2>'+d.n+'</h2><div class="card">'+renderExList(d.ex,"e",false)+'</div>'+
-    '<h2>Estiramiento (6 min)</h2><div class="card">'+renderPrepList(COOL,"c")+'</div>'+
-    '<button class="main" id="finish">Terminar y guardar sesión</button>'+
-    '<p class="note">Se guarda en tu historial y sincroniza pulsaciones y duración con Galaxy Watch 7 / Samsung Health. Sesiones guardadas: '+st.log.length+'</p>';
+    bodyListHtml;
 }
 
 function dayTotals(){
@@ -1803,6 +2011,17 @@ function deleteFoodItem(timeKey){
   render();
 }
 
+function completeOrSkipRest(markDone){
+  var cur=getCurrentTimelineStep();
+  if(cur.step.type!=="rest")return;
+  if(markDone){
+    cur.ps.completed[cur.step.idx]=true;
+  }
+  var nextStep=setTimelineStep(cur.step.idx+1);
+  toast(markDone?("Descanso completado · Sigue "+nextStep.fullTitle):("Saltado a "+nextStep.fullTitle));
+  render();
+}
+
 async function finish(){
   if(!st.sess.start)return toast("Marca algo antes de terminar");
   var s,msg="Sesión guardada (+100 XP)";
@@ -1812,7 +2031,8 @@ async function finish(){
 
   var ch=activeChallenge();
   var addedCh=0;
-  var activeList=st.moonMode?(MOON_DAYS[st.moonDay]||MOON_DAYS[0]).ex:((PHASES.find(function(x){return x.id===st.phase;})||PHASES[0]).days[st.day]||{ex:[]}).ex;
+  var curTl=getCurrentTimelineStep();
+  var activeList=st.moonMode?(MOON_DAYS[st.moonDay]||MOON_DAYS[0]).ex:(curTl.step.dayObj?curTl.step.dayObj.ex:[]);
   var pref=st.moonMode?"m":"e";
   activeList.forEach(function(ex,i){
     var setsDone=st.sess.sets[pref+i]||0;
@@ -1832,10 +2052,17 @@ async function finish(){
     s={title:"🌙 Moon Cycle · "+md.n,start:st.sess.start,end:endNow,durationMin:appMins,moon:true,muscles:Array.from(new Set(mMus))};
     if(st.moonDay<MOON_DAYS.length-1)st.moonDay++;else st.moonDay=0;
   }else{
-    var p=PHASES.find(function(x){return x.id===st.phase;})||PHASES[0],d=p.days[st.day]||p.days[0];
+    var p=PHASES.find(function(x){return x.id===st.phase;})||PHASES[0];
+    var d=curTl.step.dayObj||p.days[0];
     var dMus=[].concat.apply([],d.ex.map(function(e){return getM(e.n);}));
-    s={title:p.name+" · "+d.n,start:st.sess.start,end:endNow,durationMin:appMins,muscles:Array.from(new Set(dMus))};
-    if(st.day<p.days.length-1)st.day++;else st.day=0;
+    s={title:p.name+" · "+curTl.step.fullTitle,start:st.sess.start,end:endNow,durationMin:appMins,muscles:Array.from(new Set(dMus))};
+    curTl.ps.completed[curTl.step.idx]=true;
+    var nextIdx=curTl.step.idx+1;
+    if(nextIdx>=curTl.tl.length){
+      curTl.ps.completed={};
+      nextIdx=0;
+    }
+    setTimelineStep(nextIdx);
   }
 
   var h=HB();
@@ -1902,6 +2129,9 @@ document.addEventListener("click",async function(e){
     render();
     if(st.view==="set")hcStatus();
   }
+  else if(t.dataset.tlstep!==undefined){setTimelineStep(+t.dataset.tlstep);render();}
+  else if(t.id==="skip_rest")completeOrSkipRest(false);
+  else if(t.id==="complete_rest")completeOrSkipRest(true);
   else if(t.dataset.ftab){foodTab=t.dataset.ftab;render();}
   else if(t.dataset.dmult){draft.mult=+t.dataset.dmult;render();}
   else if(t.dataset.lmult){lookup.mult=+t.dataset.lmult;render();}
@@ -1976,8 +2206,17 @@ document.addEventListener("click",async function(e){
   else if(t.id==="save_ai"||t.id==="lock_ai"){lockAiSettings();}
   else if(t.id==="toggle_moon"||t.id==="exit_moon"){st.moonMode=!st.moonMode;st.sess={checks:{},sets:{},start:null};st.openEx=null;render();}
   else if(t.dataset.mday!==undefined){st.moonDay=+t.dataset.mday;st.sess={checks:{},sets:{},start:null};st.openEx=null;render();}
-  else if(t.dataset.ph){st.phase=+t.dataset.ph;st.day=0;st.sess={checks:{},sets:{},start:null};st.openEx=null;render();}
-  else if(t.dataset.day){st.day=+t.dataset.day;st.sess={checks:{},sets:{},start:null};st.openEx=null;render();}
+  else if(t.dataset.ph){
+    st.phase=+t.dataset.ph;
+    getCurrentTimelineStep();
+    st.sess={checks:{},sets:{},start:null};
+    st.openEx=null;
+    render();
+  }
+  else if(t.dataset.day){
+    setTimelineStep((+t.dataset.day)*2);
+    render();
+  }
   else if(t.dataset.ex){st.openEx=st.openEx===t.dataset.ex?null:t.dataset.ex;render();}
   else if(t.dataset.set){var k=+t.dataset.k,cur=st.sess.sets[t.dataset.set]||0;st.sess.sets[t.dataset.set]=cur===k?k-1:k;st.sess.start=st.sess.start||Date.now();render();}
   else if(t.id==="finish")finish();
