@@ -226,10 +226,16 @@ img.prev{max-width:100%;border-radius:12px;margin-top:8px}
 }
 .star-btn{border:0;background:none;font-size:1.15rem;cursor:pointer;padding:2px 4px}
 
-/* Modo Guiado */
+/* Guía visual y Modo Guiado */
+.howto-box{
+  margin:8px 0 4px;padding:10px;border-radius:12px;background:var(--bg);
+  border:1px solid var(--line);text-align:left;width:100%;
+}
+.howto-box svg,.guided-visual svg{
+  width:100%;max-width:260px;height:auto;display:block;margin:0 auto 6px;
+}
 .guided-box{text-align:center;padding:16px 12px}
 .guided-visual{margin:10px auto;text-align:left}
-.guided-visual svg{width:100%;max-width:260px;height:auto;display:block;margin:0 auto}
 .rest-clock{
   font-family:Georgia,serif;font-size:2.7rem;font-weight:700;color:var(--sageD);margin:6px 0;
 }
@@ -654,6 +660,69 @@ var PHASES=[
     ]
   }
 ];
+
+/* ===== GUÍA VISUAL Y TÉCNICA PARA MODO LISTA Y GUIADO ===== */
+function fallbackExerciseSvg(name){
+  var n=String(name||"").toLowerCase();
+  var svgInner="";
+  if(n.indexOf("sentadilla")!==-1||n.indexOf("goblet")!==-1){
+    svgInner='<circle cx="110" cy="40" r="10" fill="none" stroke="var(--sageD)" stroke-width="3"/>'+
+      '<path d="M110 50 L102 88 L128 96 L124 134 M102 88 L82 96 L84 134 M106 60 L134 66" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+
+      '<path d="M70 136 H145" stroke="var(--line)" stroke-width="2" stroke-dasharray="4 4"/>'+
+      '<text x="150" y="72" font-size="11" fill="var(--soft)">Cadera atrás</text>'+
+      '<text x="150" y="90" font-size="11" fill="var(--soft)">Espalda recta</text>';
+  }else if(n.indexOf("puente")!==-1||n.indexOf("hip thrust")!==-1){
+    svgInner='<circle cx="52" cy="118" r="9" fill="none" stroke="var(--sageD)" stroke-width="3"/>'+
+      '<path d="M61 120 L92 120 L132 88 L162 122 M92 120 L114 124" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+
+      '<path d="M132 82 L132 68 M127 73 L132 68 L137 73" fill="none" stroke="var(--sakuraD)" stroke-width="2.5" stroke-linecap="round"/>'+
+      '<path d="M40 126 H180" stroke="var(--line)" stroke-width="2"/>'+
+      '<text x="148" y="76" font-size="11" fill="var(--soft)">Aprieta glúteo</text>';
+  }else if(n.indexOf("zancada")!==-1||n.indexOf("búlgara")!==-1||n.indexOf("flexor")!==-1){
+    svgInner='<circle cx="105" cy="36" r="10" fill="none" stroke="var(--sageD)" stroke-width="3"/>'+
+      '<path d="M105 46 L105 84 L138 88 L138 132 M105 84 L74 106 L58 132 M105 56 L122 76" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+
+      '<path d="M45 134 H165" stroke="var(--line)" stroke-width="2"/>'+
+      '<text x="145" y="75" font-size="11" fill="var(--soft)">90° rodilla</text>';
+  }else if(n.indexOf("patada")!==-1||n.indexOf("gato")!==-1||n.indexOf("cuatro puntos")!==-1){
+    svgInner='<circle cx="72" cy="86" r="9" fill="none" stroke="var(--sageD)" stroke-width="3"/>'+
+      '<path d="M80 90 L132 90 L132 130 M86 90 L86 130 M132 90 L176 62" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+
+      '<path d="M60 132 H160" stroke="var(--line)" stroke-width="2"/>'+
+      '<text x="145" y="54" font-size="11" fill="var(--soft)">Sin arquear lumbar</text>';
+  }else if(n.indexOf("plancha")!==-1||n.indexOf("flexiones")!==-1||n.indexOf("mountain")!==-1){
+    svgInner='<circle cx="62" cy="88" r="9" fill="none" stroke="var(--sageD)" stroke-width="3"/>'+
+      '<path d="M70 92 L175 124 M84 96 L84 128 L72 128" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+
+      '<path d="M50 130 H190" stroke="var(--line)" stroke-width="2"/>'+
+      '<text x="115" y="84" font-size="11" fill="var(--soft)">Abdomen y glúteo firmes</text>';
+  }else if(n.indexOf("caminata")!==-1||n.indexOf("marcha")!==-1||n.indexOf("jumping")!==-1){
+    svgInner='<circle cx="110" cy="34" r="10" fill="none" stroke="var(--sageD)" stroke-width="3"/>'+
+      '<path d="M110 44 L108 86 L132 130 M108 86 L86 128 M109 56 L132 74 M109 56 L88 74" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+
+      '<path d="M65 132 H155" stroke="var(--line)" stroke-width="2" stroke-dasharray="4 4"/>'+
+      '<text x="142" y="64" font-size="11" fill="var(--soft)">Paso cómodo y continuo</text>';
+  }else if(n.indexOf("niño")!==-1||n.indexOf("cobra")!==-1||n.indexOf("mariposa")!==-1||n.indexOf("figura 4")!==-1||n.indexOf("piernas elevadas")!==-1||n.indexOf("torsión")!==-1||n.indexOf("estiramiento")!==-1||n.indexOf("respiración")!==-1){
+    svgInner='<circle cx="148" cy="112" r="9" fill="none" stroke="var(--sageD)" stroke-width="3"/>'+
+      '<path d="M68 122 Q105 94 140 112 M68 122 L54 126 M146 119 L176 124" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round"/>'+
+      '<path d="M40 128 H190" stroke="var(--line)" stroke-width="2"/>'+
+      '<text x="72" y="82" font-size="11" fill="var(--soft)">Respira lento y suelta tensión</text>';
+  }else{
+    svgInner='<circle cx="110" cy="36" r="10" fill="none" stroke="var(--sageD)" stroke-width="3"/>'+
+      '<path d="M110 46 L110 92 L126 132 M110 92 L94 132 M110 58 L136 74 M110 58 L84 74" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+
+      '<path d="M70 134 H150" stroke="var(--line)" stroke-width="2"/>'+
+      '<text x="142" y="68" font-size="11" fill="var(--soft)">Movimiento controlado</text>';
+  }
+  return '<svg viewBox="0 0 240 148" xmlns="http://www.w3.org/2000/svg">'+svgInner+'</svg>';
+}
+
+function renderHowToBox(name,tip){
+  var raw="";
+  try{
+    if(typeof exVisual==="function")raw=exVisual(name)||"";
+  }catch(e){raw="";}
+  if(raw&&String(raw).trim()){
+    return '<div class="howto-box">'+raw+(tip?'<p class="note" style="margin:6px 0 0">💡 '+esc(tip)+'</p>':"")+'</div>';
+  }
+  return '<div class="howto-box">'+fallbackExerciseSvg(name)+
+    '<div style="font-size:.88rem;margin-top:2px"><b>Técnica:</b> '+esc(tip||"Mantén el control durante todo el recorrido y respira de forma fluida.")+'</div>'+
+  '</div>';
+}
 
 /* ===== LÍNEA DEL TIEMPO POR FASE ===== */
 function getPhaseTimeline(phaseId){
@@ -1301,7 +1370,7 @@ function vGuided(){
   if(!stp)return '<div class="card"><p>No hay pasos activos.</p><button class="main" id="exit_guided">Volver</button></div>';
   var pct=Math.round(((guided.idx+1)/steps.length)*100);
   var isLast=guided.idx>=steps.length-1;
-  var visHtml=(typeof exVisual==="function")?'<div class="guided-visual">'+exVisual(stp.name)+'</div>':"";
+  var visHtml='<div class="guided-visual">'+renderHowToBox(stp.name,stp.tip)+'</div>';
   var restBtns=[30,45,60,90].map(function(sec){
     return '<button class="chip '+((st.restPref||60)===sec?"on":"")+'" data-rpref="'+sec+'">'+sec+'s</button>';
   }).join("");
@@ -1337,7 +1406,6 @@ function vGuided(){
     '<div class="pbar"><div style="width:'+pct+'%"></div></div>'+
     '<h2 style="margin-top:8px">'+esc(stp.name)+'</h2>'+
     '<p style="font-size:1.1rem;margin:4px 0"><b>'+esc(stp.sub)+'</b></p>'+
-    (stp.tip?'<p class="note">'+esc(stp.tip)+'</p>':'')+
     visHtml+
     '<div style="margin-top:10px">'+
       '<span class="note">Descanso al terminar serie:</span>'+
@@ -1356,15 +1424,15 @@ function renderExList(arr,prefix,isMoon){
     var key=prefix+i;
     var isOpen=st.openEx===key;
     var done=st.sess.sets[key]||0;
-    var vis=(isOpen&&typeof exVisual==="function")?exVisual(e.n):"";
+    var vis=isOpen?renderHowToBox(e.n,e.t):"";
     var setsHtml="";
     for(var k=0;k<e.s;k++){
-      setsHtml+='<button class="set '+(isMoon?"moon-set":"")+' '+(k<done?"on":"")+'" data-set="'+key+'" data-k="'+(k+1)+'">'+(k+1)+'</button>';
+      setsHtml+='<button type="button" class="set '+(isMoon?"moon-set":"")+' '+(k<done?"on":"")+'" data-set="'+key+'" data-k="'+(k+1)+'">'+(k+1)+'</button>';
     }
-    return '<div class="row"><div style="flex:1">'+
+    return '<div class="row"><div style="flex:1;min-width:0">'+
       '<b>'+esc(e.n)+'</b><br>'+
       '<span class="note">'+e.s+' '+(isMoon?"rondas":"series")+' × '+esc(e.r)+(e.t?" · "+esc(e.t):"")+'</span>'+
-      '<div><button class="alt" data-ex="'+key+'" style="margin-top:6px">'+(isOpen?"Ocultar":"Ver cómo se hace")+'</button></div>'+
+      '<div><button type="button" class="alt" data-ex="'+key+'" style="margin-top:6px">'+(isOpen?"Ocultar":"Ver cómo se hace")+'</button></div>'+
       vis+
       '<div class="sets">'+setsHtml+'</div>'+
     '</div></div>';
@@ -1376,13 +1444,13 @@ function renderPrepList(arr,sec){
     var key=sec+i;
     var isOpen=st.openEx===key;
     var checked=!!st.sess.checks[key];
-    var vis=(isOpen&&typeof exVisual==="function")?exVisual(a[0]):"";
+    var vis=isOpen?renderHowToBox(a[0],a[1]):"";
     return '<div class="row">'+
       '<input type="checkbox" data-ck="'+key+'" '+(checked?"checked":"")+'>'+
-      '<div style="flex:1">'+
+      '<div style="flex:1;min-width:0">'+
         '<b>'+esc(a[0])+'</b><br>'+
         '<span class="note">'+esc(a[1])+'</span>'+
-        '<div><button class="alt" data-ex="'+key+'" style="margin-top:6px">'+(isOpen?"Ocultar":"Ver cómo se hace")+'</button></div>'+
+        '<div><button type="button" class="alt" data-ex="'+key+'" style="margin-top:6px">'+(isOpen?"Ocultar":"Ver cómo se hace")+'</button></div>'+
         vis+
       '</div>'+
     '</div>';
@@ -1470,7 +1538,7 @@ function vTrain(){
     topActionHtml='<div class="quote-box">🌿 “'+esc(step.restPlan.quote)+'”</div>'+
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap">'+
         '<span class="tag">Día '+step.dayNum+' · Descanso activo</span>'+
-        '<button type="button" class="skip-rest-btn" id="skip_rest">Saltar descanso activo ⏭️</button>'+
+        '<button type="button" class="skip-rest-btn" id="skip_rest">Saltar descanso activo</button>'+
       '</div>';
   }else{
     topActionHtml='<div class="quote-box">“'+esc(pTh.quote)+'”</div>'+
@@ -2281,6 +2349,13 @@ function lockAiSettings(){
 }
 
 document.addEventListener("click",async function(e){
+  var exBtn=e.target.closest("[data-ex]");
+  if(exBtn){
+    var exKey=exBtn.getAttribute("data-ex");
+    st.openEx=(st.openEx===exKey)?null:exKey;
+    render();
+    return;
+  }
   var mRow=e.target.closest("[data-mcat]");
   if(mRow){
     draft.cat=mRow.dataset.mcat;
@@ -2434,7 +2509,6 @@ document.addEventListener("click",async function(e){
     setTimelineStep((+t.dataset.day)*2);
     render();
   }
-  else if(t.dataset.ex){st.openEx=st.openEx===t.dataset.ex?null:t.dataset.ex;render();}
   else if(t.dataset.set){var k=+t.dataset.k,cur=st.sess.sets[t.dataset.set]||0;st.sess.sets[t.dataset.set]=cur===k?k-1:k;st.sess.start=st.sess.start||Date.now();render();}
   else if(t.id==="finish")finish();
   else if(t.id==="estimate")estimate();
