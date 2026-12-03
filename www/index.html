@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="es">
 <head>
@@ -130,7 +131,7 @@ button.main{
 }
 button.main.moon-main{background:var(--sakuraD);color:#fff}
 button.alt{padding:8px 12px;border-radius:10px;border:1px solid var(--sageD);background:none;color:var(--ink);font:inherit;cursor:pointer}
-textarea,input[type=text],input[type=password],input[type=email],input[type=number],input[type=date],select{
+textarea,input[type=text],input[type=password],input[type=email],input[type=number],input[type=date],input[type=time],select{
   width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);
   background:var(--bg);color:var(--ink);font:inherit;
 }
@@ -207,9 +208,18 @@ img.prev{max-width:100%;border-radius:12px;margin-top:8px}
 }
 .macro-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
 
-/* Progreso, Niveles e Insignias */
-.pbar{width:100%;height:10px;background:var(--bg);border-radius:99px;overflow:hidden;border:1px solid var(--line);margin:6px 0}
+/* Metas diarias de Comida y Recordatorios */
+.goal-row{margin-top:10px}
+.goal-head{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:.94rem}
+.pbar{width:100%;height:11px;background:var(--bg);border-radius:99px;overflow:hidden;border:1px solid var(--line);margin:6px 0}
 .pbar > div{height:100%;background:var(--sageD);border-radius:99px;transition:width .3s ease}
+.pbar > div.prot-fill{background:var(--sakuraD)}
+.pbar > div.over-fill{background:#c97a63}
+.notif-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.switch-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.switch-row input[type=checkbox]{width:22px;height:22px;accent-color:var(--sageD);flex:none}
+
+/* Progreso, Niveles e Insignias */
 .badge-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:8px}
 .badge-item{
   border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);
@@ -270,12 +280,20 @@ var rawSaved={};
 try{rawSaved=JSON.parse(localStorage.getItem(KEY)||"{}");}catch(e){rawSaved={};}
 if(rawSaved.model&&isOldModel(rawSaved.model))rawSaved.model="gemini-3.8-flash";
 
+var DEFAULT_PHASE_GOALS={
+  1:{kcal:1600,protein:110},
+  2:{kcal:1800,protein:120},
+  3:{kcal:2000,protein:130},
+  4:{kcal:2050,protein:135}
+};
+
 window.st=Object.assign({
   view:"train",
   phase:1,
   day:0,
   timelineStep:null,
   phaseProgress:{},
+  phaseGoals:JSON.parse(JSON.stringify(DEFAULT_PHASE_GOALS)),
   moonMode:false,
   moonDay:0,
   sess:{checks:{},sets:{},start:null},
@@ -286,6 +304,7 @@ window.st=Object.assign({
   model:"gemini-3.8-flash",
   hc:{available:false,granted:false},
   openEx:null,
+  openHowTo:null,
   meas:[],
   goal:null,
   scrub:null,
@@ -294,7 +313,11 @@ window.st=Object.assign({
   challenge:{week:"",count:0,claimed:false},
   xpBonus:0,
   restPref:60,
-  notif:{w:{on:false,t:"18:00",d:[1,3,5]},f:{on:false,t:"14:00"}},
+  notif:{
+    w:{on:false,t:"18:00",d:[1,3,5]},
+    f:{on:true,times:["09:00","15:00","19:00"],t:"09:00"},
+    m:{on:true,day:0,t:"09:00"}
+  },
   cloud:{apiKey:window.CFG.key,projectId:window.CFG.proj,email:"",uid:"",idToken:"",refreshToken:"",lastSync:0},
   updatedAt:0
 },rawSaved);
@@ -307,6 +330,24 @@ st.cloud.projectId=window.CFG.proj;
 st.hc=Object.assign({available:false,granted:false},st.hc||{});
 st.challenge=Object.assign({week:"",count:0,claimed:false},st.challenge||{});
 if(!st.phaseProgress||typeof st.phaseProgress!=="object")st.phaseProgress={};
+if(!st.phaseGoals||typeof st.phaseGoals!=="object")st.phaseGoals={};
+[1,2,3,4].forEach(function(pid){
+  var def=DEFAULT_PHASE_GOALS[pid];
+  var cur=st.phaseGoals[pid]||{};
+  st.phaseGoals[pid]={
+    kcal:Number(cur.kcal)||def.kcal,
+    protein:Number(cur.protein)||def.protein
+  };
+});
+if(!st.notif||typeof st.notif!=="object")st.notif={};
+st.notif.w=Object.assign({on:false,t:"18:00",d:[1,3,5]},st.notif.w||{});
+st.notif.f=Object.assign({on:true,times:["09:00","15:00","19:00"],t:"09:00"},st.notif.f||{});
+if(!Array.isArray(st.notif.f.times)||st.notif.f.times.length!==3){
+  st.notif.f.times=["09:00","15:00","19:00"];
+}
+st.notif.f.t=st.notif.f.times[0]||"09:00";
+st.notif.m=Object.assign({on:true,day:0,t:"09:00"},st.notif.m||{});
+
 if(!Array.isArray(st.food))st.food=[];
 if(!Array.isArray(st.favorites))st.favorites=[];
 if(!Array.isArray(st.log))st.log=[];
@@ -355,6 +396,112 @@ function applyPhaseTheme(){
   r.setProperty("--sage",pal.sage);
   r.setProperty("--sageD",pal.sageD);
   r.setProperty("--line",pal.line);
+}
+
+/* ===== NOTIFICACIONES NATIVAS (COMIDA 9/15/19 + MEDIDAS SEMANALES) ===== */
+var WEEKDAYS_ES=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
+
+function getLocalNotifPlugin(){
+  return window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.LocalNotifications;
+}
+
+function parseHHMM(str,defH,defM){
+  var parts=String(str||"").split(":");
+  var h=parseInt(parts[0],10);
+  var m=parseInt(parts[1],10);
+  if(isNaN(h)||h<0||h>23)h=defH;
+  if(isNaN(m)||m<0||m>59)m=defM;
+  return{hour:h,minute:m};
+}
+
+async function syncCustomReminders(askPermission){
+  var ln=getLocalNotifPlugin();
+  if(!ln)return false;
+  try{
+    var perm=await ln.checkPermissions();
+    if(perm.display!=="granted"){
+      if(!askPermission)return false;
+      perm=await ln.requestPermissions();
+      if(perm.display!=="granted"){
+        toast("Activa el permiso de notificaciones en Ajustes del teléfono");
+        return false;
+      }
+    }
+    var toCancel=[{id:201},{id:202},{id:203},{id:301}];
+    try{await ln.cancel({notifications:toCancel});}catch(e){}
+
+    var items=[];
+    if(st.notif.f&&st.notif.f.on){
+      var fTimes=st.notif.f.times||["09:00","15:00","19:00"];
+      var fLabels=[
+        {title:"🌅 Recordatorio de comida (9:00)",body:"Registra tu desayuno y suma proteína para tu meta de hoy."},
+        {title:"☀️ Recordatorio de comida (3:00)",body:"Hora de registrar tu almuerzo y revisar cómo vas con tus calorías."},
+        {title:"🌙 Recordatorio de comida (7:00)",body:"Registra tu cena para completar tu seguimiento nutricional del día."}
+      ];
+      fTimes.forEach(function(tStr,idx){
+        var hm=parseHHMM(tStr,[9,15,19][idx],0);
+        var lbl=fLabels[idx]||fLabels[0];
+        items.push({
+          id:201+idx,
+          title:lbl.title,
+          body:lbl.body,
+          schedule:{on:{hour:hm.hour,minute:hm.minute},repeats:true,allowWhileIdle:true}
+        });
+      });
+    }
+
+    if(st.notif.m&&st.notif.m.on){
+      var mDay=Number(st.notif.m.day)||0;
+      var mHm=parseHHMM(st.notif.m.t,9,0);
+      var capWeekday=(mDay%7)+1;
+      items.push({
+        id:301,
+        title:"📏 Recordatorio semanal de medidas",
+        body:"Hoy toca registrar tus medidas corporales en Trainer para ver tu progreso.",
+        schedule:{on:{weekday:capWeekday,hour:mHm.hour,minute:mHm.minute},repeats:true,allowWhileIdle:true}
+      });
+    }
+
+    if(items.length){
+      await ln.schedule({notifications:items});
+    }
+    return true;
+  }catch(e){
+    return false;
+  }
+}
+
+function getWeeklyMeasurementAlert(){
+  var meas=st.meas||[];
+  var now=Date.now();
+  var DAY_MS=86400000;
+  if(!meas.length){
+    return{
+      due:true,
+      title:"📏 Recordatorio semanal de medidas",
+      msg:"Aún no tienes medidas iniciales registradas. Regístralas hoy para medir tu avance cada semana."
+    };
+  }
+  var last=meas[meas.length-1];
+  var lastTs=Number(last.t)||0;
+  var daysAgo=Math.floor((now-lastTs)/DAY_MS);
+  var targetDay=(st.notif&&st.notif.m)?Number(st.notif.m.day):0;
+  var isTodayMeasDay=(new Date().getDay()===targetDay)&&(new Date(lastTs).toDateString()!==today());
+  if(daysAgo>=7){
+    return{
+      due:true,
+      title:"📏 ¡Toca medirte esta semana!",
+      msg:"Han pasado "+daysAgo+" días desde tu último registro de medidas."
+    };
+  }
+  if(isTodayMeasDay){
+    return{
+      due:true,
+      title:"📏 Hoy es tu día semanal de medidas ("+WEEKDAYS_ES[targetDay]+")",
+      msg:"Registra tus medidas de esta semana para mantener tu historial al día."
+    };
+  }
+  return{due:false,daysAgo:daysAgo};
 }
 
 /* ===== NIVELES, INSIGNIAS Y RETOS SEMANALES ===== */
@@ -669,14 +816,20 @@ function fallbackExerciseSvg(name){
     svgInner='<circle cx="110" cy="40" r="10" fill="none" stroke="var(--sageD)" stroke-width="3"/>'+
       '<path d="M110 50 L102 88 L128 96 L124 134 M102 88 L82 96 L84 134 M106 60 L134 66" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+
       '<path d="M70 136 H145" stroke="var(--line)" stroke-width="2" stroke-dasharray="4 4"/>'+
-      '<text x="150" y="72" font-size="11" fill="var(--soft)">Cadera atrás</text>'+
-      '<text x="150" y="90" font-size="11" fill="var(--soft)">Espalda recta</text>';
+      '<text x="148" y="72" font-size="11" fill="var(--soft)">Cadera atrás</text>'+
+      '<text x="148" y="90" font-size="11" fill="var(--soft)">Espalda recta</text>';
   }else if(n.indexOf("puente")!==-1||n.indexOf("hip thrust")!==-1){
     svgInner='<circle cx="52" cy="118" r="9" fill="none" stroke="var(--sageD)" stroke-width="3"/>'+
       '<path d="M61 120 L92 120 L132 88 L162 122 M92 120 L114 124" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+
       '<path d="M132 82 L132 68 M127 73 L132 68 L137 73" fill="none" stroke="var(--sakuraD)" stroke-width="2.5" stroke-linecap="round"/>'+
       '<path d="M40 126 H180" stroke="var(--line)" stroke-width="2"/>'+
       '<text x="148" y="76" font-size="11" fill="var(--soft)">Aprieta glúteo</text>';
+  }else if(n.indexOf("peso muerto")!==-1||n.indexOf("bisagra")!==-1||n.indexOf("buenos días")!==-1){
+    svgInner='<circle cx="138" cy="64" r="9" fill="none" stroke="var(--sageD)" stroke-width="3"/>'+
+      '<path d="M130 68 L94 82 L104 132 M94 82 L82 132 M122 72 L126 108" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+
+      '<path d="M68 134 H155" stroke="var(--line)" stroke-width="2"/>'+
+      '<text x="148" y="84" font-size="11" fill="var(--soft)">Cadera atrás</text>'+
+      '<text x="148" y="102" font-size="11" fill="var(--soft)">Espalda neutra</text>';
   }else if(n.indexOf("zancada")!==-1||n.indexOf("búlgara")!==-1||n.indexOf("flexor")!==-1){
     svgInner='<circle cx="105" cy="36" r="10" fill="none" stroke="var(--sageD)" stroke-width="3"/>'+
       '<path d="M105 46 L105 84 L138 88 L138 132 M105 84 L74 106 L58 132 M105 56 L122 76" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+
@@ -687,17 +840,33 @@ function fallbackExerciseSvg(name){
       '<path d="M80 90 L132 90 L132 130 M86 90 L86 130 M132 90 L176 62" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+
       '<path d="M60 132 H160" stroke="var(--line)" stroke-width="2"/>'+
       '<text x="145" y="54" font-size="11" fill="var(--soft)">Sin arquear lumbar</text>';
+  }else if(n.indexOf("abducción")!==-1||n.indexOf("caminata lateral")!==-1){
+    svgInner='<circle cx="105" cy="34" r="10" fill="none" stroke="var(--sageD)" stroke-width="3"/>'+
+      '<path d="M105 44 L105 86 L96 132 M105 86 L138 122 M105 58 L86 76 M105 58 L124 76" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+
+      '<path d="M75 134 H155" stroke="var(--line)" stroke-width="2"/>'+
+      '<text x="142" y="88" font-size="11" fill="var(--soft)">Controla cadera</text>';
+  }else if(n.indexOf("remo")!==-1||n.indexOf("press")!==-1||n.indexOf("elevaciones")!==-1||n.indexOf("curl")!==-1||n.indexOf("tríceps")!==-1||n.indexOf("jalón")!==-1||n.indexOf("fondos")!==-1){
+    svgInner='<circle cx="105" cy="34" r="10" fill="none" stroke="var(--sageD)" stroke-width="3"/>'+
+      '<path d="M105 44 L105 90 L114 132 M105 90 L96 132 M105 56 L136 44 M105 56 L78 72" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+
+      '<path d="M75 134 H145" stroke="var(--line)" stroke-width="2"/>'+
+      '<text x="142" y="64" font-size="11" fill="var(--soft)">Hombros firmes</text>'+
+      '<text x="142" y="82" font-size="11" fill="var(--soft)">Sin balanceo</text>';
   }else if(n.indexOf("plancha")!==-1||n.indexOf("flexiones")!==-1||n.indexOf("mountain")!==-1){
     svgInner='<circle cx="62" cy="88" r="9" fill="none" stroke="var(--sageD)" stroke-width="3"/>'+
       '<path d="M70 92 L175 124 M84 96 L84 128 L72 128" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+
       '<path d="M50 130 H190" stroke="var(--line)" stroke-width="2"/>'+
       '<text x="115" y="84" font-size="11" fill="var(--soft)">Abdomen y glúteo firmes</text>';
+  }else if(n.indexOf("bicho")!==-1||n.indexOf("elevación de piernas")!==-1||n.indexOf("crunch")!==-1||n.indexOf("superman")!==-1){
+    svgInner='<circle cx="54" cy="116" r="9" fill="none" stroke="var(--sageD)" stroke-width="3"/>'+
+      '<path d="M63 120 L124 120 L152 86 M92 120 L104 88" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+
+      '<path d="M40 124 H185" stroke="var(--line)" stroke-width="2"/>'+
+      '<text x="128" y="76" font-size="11" fill="var(--soft)">Lumbar apoyada</text>';
   }else if(n.indexOf("caminata")!==-1||n.indexOf("marcha")!==-1||n.indexOf("jumping")!==-1){
     svgInner='<circle cx="110" cy="34" r="10" fill="none" stroke="var(--sageD)" stroke-width="3"/>'+
       '<path d="M110 44 L108 86 L132 130 M108 86 L86 128 M109 56 L132 74 M109 56 L88 74" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+
       '<path d="M65 132 H155" stroke="var(--line)" stroke-width="2" stroke-dasharray="4 4"/>'+
       '<text x="142" y="64" font-size="11" fill="var(--soft)">Paso cómodo y continuo</text>';
-  }else if(n.indexOf("niño")!==-1||n.indexOf("cobra")!==-1||n.indexOf("mariposa")!==-1||n.indexOf("figura 4")!==-1||n.indexOf("piernas elevadas")!==-1||n.indexOf("torsión")!==-1||n.indexOf("estiramiento")!==-1||n.indexOf("respiración")!==-1){
+  }else if(n.indexOf("niño")!==-1||n.indexOf("cobra")!==-1||n.indexOf("mariposa")!==-1||n.indexOf("figura 4")!==-1||n.indexOf("piernas elevadas")!==-1||n.indexOf("torsión")!==-1||n.indexOf("estiramiento")!==-1||n.indexOf("respiración")!==-1||n.indexOf("bebé")!==-1||n.indexOf("rodillas al pecho")!==-1||n.indexOf("descanso pélvico")!==-1||n.indexOf("perro boca abajo")!==-1){
     svgInner='<circle cx="148" cy="112" r="9" fill="none" stroke="var(--sageD)" stroke-width="3"/>'+
       '<path d="M68 122 Q105 94 140 112 M68 122 L54 126 M146 119 L176 124" fill="none" stroke="var(--sageD)" stroke-width="3" stroke-linecap="round"/>'+
       '<path d="M40 128 H190" stroke="var(--line)" stroke-width="2"/>'+
@@ -716,11 +885,18 @@ function renderHowToBox(name,tip){
   try{
     if(typeof exVisual==="function")raw=exVisual(name)||"";
   }catch(e){raw="";}
-  if(raw&&String(raw).trim()){
-    return '<div class="howto-box">'+raw+(tip?'<p class="note" style="margin:6px 0 0">💡 '+esc(tip)+'</p>':"")+'</div>';
-  }
-  return '<div class="howto-box">'+fallbackExerciseSvg(name)+
-    '<div style="font-size:.88rem;margin-top:2px"><b>Técnica:</b> '+esc(tip||"Mantén el control durante todo el recorrido y respira de forma fluida.")+'</div>'+
+  var hasSvg=raw&&String(raw).indexOf("<svg")!==-1;
+  var visualHtml=hasSvg?raw:fallbackExerciseSvg(name);
+  var infoText="";
+  try{
+    if(typeof info==="function"){
+      var inf=info(name);
+      if(inf&&inf.d)infoText=inf.d;
+    }
+  }catch(e){}
+  var desc=tip||infoText||"Mantén el control durante todo el recorrido y respira de forma fluida.";
+  return '<div class="howto-box">'+visualHtml+
+    '<div style="font-size:.88rem;margin-top:4px"><b>Técnica:</b> '+esc(desc)+'</div>'+
   '</div>';
 }
 
@@ -829,7 +1005,7 @@ function setTimelineStep(newIdx){
   st.timelineStep=safeIdx;
   st.day=tl[safeIdx].workoutIdx;
   st.sess={checks:{},sets:{},start:null};
-  st.openEx=null;
+  st.openHowTo=null;
   return tl[safeIdx];
 }
 
@@ -899,6 +1075,7 @@ var MOON_DAYS=[
 
 function $(s){return document.querySelector(s);}
 var foodTab="log";
+var editingFoodGoal=false;
 var draft={cat:defaultMealCat(),img:null,text:"",res:null,mult:1,modText:"",busy:false,modBusy:false};
 var lookup={cat:defaultMealCat(),img:null,text:"",res:null,mult:1,modText:"",busy:false,modBusy:false};
 var editingFoodTime=null;
@@ -1114,10 +1291,11 @@ function mergeState(remote){
     if(typeof remote.day==="number")st.day=remote.day;
     if(typeof remote.timelineStep==="number")st.timelineStep=remote.timelineStep;
     if(remote.phaseProgress&&typeof remote.phaseProgress==="object")st.phaseProgress=remote.phaseProgress;
+    if(remote.phaseGoals&&typeof remote.phaseGoals==="object")st.phaseGoals=Object.assign(st.phaseGoals,remote.phaseGoals);
     if(typeof remote.moonMode==="boolean")st.moonMode=remote.moonMode;
     if(typeof remote.moonDay==="number")st.moonDay=remote.moonDay;
     if(remote.goal)st.goal=remote.goal;
-    if(remote.notif)st.notif=remote.notif;
+    if(remote.notif)st.notif=Object.assign(st.notif,remote.notif);
     if(remote.challenge)st.challenge=Object.assign(st.challenge,remote.challenge);
     if(remote.sess)st.sess=Object.assign({checks:{},sets:{},start:null},remote.sess);
     if(remote.apiKey){st.apiKey=remote.apiKey;aiEditing=false;}
@@ -1140,7 +1318,7 @@ async function cloudPush(silent){
   if(!ak||!pid||!c.uid||!c.idToken)return;
   var payload={
     phase:st.phase,day:st.day,timelineStep:st.timelineStep,phaseProgress:st.phaseProgress,
-    moonMode:st.moonMode,moonDay:st.moonDay,
+    phaseGoals:st.phaseGoals,moonMode:st.moonMode,moonDay:st.moonDay,
     sess:st.sess,food:st.food,favorites:st.favorites,log:st.log,meas:st.meas,goal:st.goal,
     bestStreak:st.bestStreak,challenge:st.challenge,xpBonus:st.xpBonus,
     notif:st.notif,apiKey:st.apiKey,model:st.model,updatedAt:st.updatedAt||Date.now()
@@ -1252,6 +1430,19 @@ function renderChallengeCard(){
   '</div>';
 }
 
+function renderWeeklyMeasBanner(){
+  var al=getWeeklyMeasurementAlert();
+  if(!al.due)return "";
+  return '<div class="card" style="border-color:var(--sageD);background:rgba(138,164,124,.14)">'+
+    '<div class="card-head">'+
+      '<b>'+esc(al.title)+'</b>'+
+      '<span class="tag">Semanal</span>'+
+    '</div>'+
+    '<p class="note" style="margin:6px 0 8px">'+esc(al.msg)+'</p>'+
+    '<button type="button" class="main" id="go_meas_form" style="margin-top:0;padding:10px">Registrar medidas ahora</button>'+
+  '</div>';
+}
+
 function renderGamificationProg(){
   var g=calcGamification();
   var badgesHtml=g.badges.map(function(b){
@@ -1263,6 +1454,7 @@ function renderGamificationProg(){
   }).join("");
 
   return '<h1>Progreso</h1>'+
+    renderWeeklyMeasBanner()+
     '<div class="card">'+
       '<div class="card-head">'+
         '<div><b>Nivel '+g.level+' · '+esc(g.lvlTitle)+'</b><br><span class="note">'+g.xp+' XP · Racha máx: '+g.bestStreak+' · '+g.totalSessions+' sesiones</span></div>'+
@@ -1422,7 +1614,7 @@ function vGuided(){
 function renderExList(arr,prefix,isMoon){
   return arr.map(function(e,i){
     var key=prefix+i;
-    var isOpen=st.openEx===key;
+    var isOpen=(st.openHowTo===key);
     var done=st.sess.sets[key]||0;
     var vis=isOpen?renderHowToBox(e.n,e.t):"";
     var setsHtml="";
@@ -1432,7 +1624,7 @@ function renderExList(arr,prefix,isMoon){
     return '<div class="row"><div style="flex:1;min-width:0">'+
       '<b>'+esc(e.n)+'</b><br>'+
       '<span class="note">'+e.s+' '+(isMoon?"rondas":"series")+' × '+esc(e.r)+(e.t?" · "+esc(e.t):"")+'</span>'+
-      '<div><button type="button" class="alt" data-ex="'+key+'" style="margin-top:6px">'+(isOpen?"Ocultar":"Ver cómo se hace")+'</button></div>'+
+      '<div><button type="button" class="alt" data-howto="'+key+'" style="margin-top:6px">'+(isOpen?"Ocultar":"Ver cómo se hace")+'</button></div>'+
       vis+
       '<div class="sets">'+setsHtml+'</div>'+
     '</div></div>';
@@ -1442,7 +1634,7 @@ function renderExList(arr,prefix,isMoon){
 function renderPrepList(arr,sec){
   return arr.map(function(a,i){
     var key=sec+i;
-    var isOpen=st.openEx===key;
+    var isOpen=(st.openHowTo===key);
     var checked=!!st.sess.checks[key];
     var vis=isOpen?renderHowToBox(a[0],a[1]):"";
     return '<div class="row">'+
@@ -1450,7 +1642,7 @@ function renderPrepList(arr,sec){
       '<div style="flex:1;min-width:0">'+
         '<b>'+esc(a[0])+'</b><br>'+
         '<span class="note">'+esc(a[1])+'</span>'+
-        '<div><button type="button" class="alt" data-ex="'+key+'" style="margin-top:6px">'+(isOpen?"Ocultar":"Ver cómo se hace")+'</button></div>'+
+        '<div><button type="button" class="alt" data-howto="'+key+'" style="margin-top:6px">'+(isOpen?"Ocultar":"Ver cómo se hace")+'</button></div>'+
         vis+
       '</div>'+
     '</div>';
@@ -1468,10 +1660,14 @@ function vTrain(){
   var syncBadge=(st.cloud&&st.cloud.uid)?'<span class="sync-pill">☁️</span>':"";
   var timerBadge=activeElapsedText();
   var lvlBadge='<span class="sync-pill">Nv.'+g.level+' · 🔥'+g.curStreak+'</span>';
+  var measAl=getWeeklyMeasurementAlert();
+  var measPill=measAl.due?'<button type="button" class="sync-pill" id="go_meas_pill" style="border-color:var(--sageD);color:var(--sageD);font-weight:700;cursor:pointer">📏 Medidas</button>':"";
+
   var header='<div class="topbar">'+
     '<h1>Trainer</h1>'+
     '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">'+
       lvlBadge+
+      measPill+
       timerBadge+
       syncBadge+
       '<button class="moon-btn '+(st.moonMode?"on":"")+'" id="toggle_moon">🌙 Moon Cycle'+(st.moonMode?" · Activo":"")+'</button>'+
@@ -1549,7 +1745,7 @@ function vTrain(){
   if(isRest){
     bodyListHtml='<h2>'+esc(step.fullTitle)+'</h2>'+
       '<div class="card">'+
-        '<p class="note" style="margin-top:0">Actividades suaves sugeridas para hoy (opcionales):</p>'+
+        '<p class="note" style="margin-top:0">Actividades sugeridas para hoy (opcionales):</p>'+
         renderPrepList(step.restPlan.items,"r")+
       '</div>'+
       '<button class="main" id="complete_rest">Completar descanso y pasar al Día '+(step.dayNum+1)+' ✓</button>'+
@@ -1634,6 +1830,74 @@ function renderAiModBox(mode,obj){
       '<input type="text" id="'+inId+'" placeholder="Ej: agrégale 1 cda de chía, sin plátano…" value="'+esc(obj.modText||"")+'">'+
       '<button type="button" class="alt" data-modres="'+mode+'" '+(busy?"disabled":"")+' style="white-space:nowrap">'+(busy?"Calculando…":"Recalcular")+'</button>'+
     '</div>'+
+  '</div>';
+}
+
+function renderFoodGoalsCard(T){
+  var pId=st.phase||1;
+  var pObj=PHASES.find(function(x){return x.id===pId;})||PHASES[0];
+  var goalObj=(st.phaseGoals&&st.phaseGoals[pId])||DEFAULT_PHASE_GOALS[pId];
+  var targetKcal=Number(goalObj.kcal)||1600;
+  var targetProt=Number(goalObj.protein)||110;
+
+  var curKcal=Math.round(T.kcal);
+  var curProt=round1(T.p);
+  var kcalPct=Math.min(100,Math.round((curKcal/targetKcal)*100));
+  var protPct=Math.min(100,Math.round((curProt/targetProt)*100));
+  var remKcal=targetKcal-curKcal;
+  var remProt=round1(targetProt-curProt);
+
+  var kcalSub=remKcal>0
+    ?("Faltan "+remKcal.toLocaleString("es-MX")+" kcal ("+Math.round((curKcal/targetKcal)*100)+"%)")
+    :(remKcal===0?"¡Meta exacta alcanzada! ✓":"+"+Math.abs(remKcal).toLocaleString("es-MX")+" kcal sobre meta ("+Math.round((curKcal/targetKcal)*100)+"%)");
+
+  var protSub=remProt>0
+    ?("Faltan "+remProt+" g ("+Math.round((curProt/targetProt)*100)+"%)")
+    :("¡Meta de proteína cumplida! 💪 ("+Math.round((curProt/targetProt)*100)+"%)");
+
+  var phaseRangeLabel=pId===4?"~2,000–2,100 kcal":("~"+targetKcal.toLocaleString("es-MX")+" kcal");
+
+  var editArea="";
+  if(editingFoodGoal){
+    editArea='<div class="portion-box" style="margin-top:10px">'+
+      '<b>Editar meta para '+esc(pObj.name)+'</b>'+
+      '<div class="macro-grid" style="grid-template-columns:1fr 1fr;margin-top:6px">'+
+        '<div><label class="note">Calorías (kcal)</label><input type="number" id="fg_kcal" value="'+targetKcal+'"></div>'+
+        '<div><label class="note">Proteína (g)</label><input type="number" id="fg_prot" value="'+targetProt+'"></div>'+
+      '</div>'+
+      '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">'+
+        '<button type="button" class="main" id="save_food_goal" style="flex:1;margin-top:0;padding:9px">Guardar meta</button>'+
+        '<button type="button" class="alt" id="reset_food_goal">Por defecto</button>'+
+        '<button type="button" class="alt" id="cancel_food_goal">Cancelar</button>'+
+      '</div>'+
+    '</div>';
+  }
+
+  return '<div class="card">'+
+    '<div class="card-head">'+
+      '<div>'+
+        '<span class="tag">'+esc(pObj.name)+' · '+esc(pObj.sub)+'</span>'+
+        (st.moonMode?' <span class="tag pink">🌙 Moon Cycle</span>':'')+
+      '</div>'+
+      '<button type="button" class="icon-btn" id="toggle_fgoal_edit" title="Editar meta de calorías y proteína">✏️</button>'+
+    '</div>'+
+    '<div class="goal-row">'+
+      '<div class="goal-head">'+
+        '<b>🔥 Calorías: '+curKcal.toLocaleString("es-MX")+' / '+targetKcal.toLocaleString("es-MX")+' kcal</b>'+
+        '<span class="note">'+esc(phaseRangeLabel)+'</span>'+
+      '</div>'+
+      '<div class="pbar"><div class="'+(curKcal>targetKcal*1.08?"over-fill":"")+'" style="width:'+kcalPct+'%"></div></div>'+
+      '<span class="note">'+kcalSub+' · '+T.it.length+' registros hoy</span>'+
+    '</div>'+
+    '<div class="goal-row">'+
+      '<div class="goal-head">'+
+        '<b>🥩 Proteína: '+curProt+' / '+targetProt+' g</b>'+
+        '<span class="note">'+protPct+'%</span>'+
+      '</div>'+
+      '<div class="pbar"><div class="prot-fill" style="width:'+protPct+'%"></div></div>'+
+      '<span class="note">'+protSub+'</span>'+
+    '</div>'+
+    editArea+
   '</div>';
 }
 
@@ -1817,7 +2081,7 @@ function vFood(){
   var syncFoodBtn=(HB()&&T.it.length)?'<button class="alt" id="sync_food_hc" style="padding:5px 10px;font-size:.82rem">↻ Sincronizar con Samsung Health</button>':"";
 
   return '<h1>Comida</h1>'+
-    '<div class="card"><div class="big">'+Math.round(T.kcal)+' kcal</div><span class="note">hoy · '+Math.round(T.p)+' g de proteína · '+T.it.length+' registros</span></div>'+
+    renderFoodGoalsCard(T)+
     tabsHtml+
     mainSectionHtml+
     '<div class="card-head" style="margin-top:1.2em"><h2 style="margin:0">Hoy</h2>'+syncFoodBtn+'</div><div class="card">'+listHtml+'</div>';
@@ -1833,6 +2097,36 @@ function vSet(){
   var aiSaveRow=(!locked)
     ?'<button class="main" id="save_ai">Guardar configuración de IA</button>'
     :"";
+
+  var fNotif=st.notif.f||{on:true,times:["09:00","15:00","19:00"]};
+  var fTimes=fNotif.times||["09:00","15:00","19:00"];
+  var mNotif=st.notif.m||{on:true,day:0,t:"09:00"};
+  var dayOpts=WEEKDAYS_ES.map(function(dName,idx){
+    return '<option value="'+idx+'" '+(Number(mNotif.day)===idx?"selected":"")+'>'+dName+'</option>';
+  }).join("");
+
+  var remindersCardHtml='<div class="card">'+
+    '<b>🔔 Recordatorios de comida y medidas</b>'+
+    '<div class="switch-row" style="margin-top:8px">'+
+      '<div><b>Recordatorio de comida (3 veces al día)</b><br><span class="note">Por defecto a las 9:00 AM, 3:00 PM y 7:00 PM</span></div>'+
+      '<input type="checkbox" id="nf_on" '+(fNotif.on?"checked":"")+'>'+
+    '</div>'+
+    '<div class="notif-grid">'+
+      '<div><label class="note">Desayuno</label><input type="time" id="nf_t0" value="'+esc(fTimes[0]||"09:00")+'"></div>'+
+      '<div><label class="note">Comida</label><input type="time" id="nf_t1" value="'+esc(fTimes[1]||"15:00")+'"></div>'+
+      '<div><label class="note">Cena</label><input type="time" id="nf_t2" value="'+esc(fTimes[2]||"19:00")+'"></div>'+
+    '</div>'+
+    '<hr style="border:0;border-top:1px dashed var(--line);margin:12px 0">'+
+    '<div class="switch-row">'+
+      '<div><b>Recordatorio semanal de medidas</b><br><span class="note">Te avisa cada semana para medirte y ver tu progreso</span></div>'+
+      '<input type="checkbox" id="nm_on" '+(mNotif.on?"checked":"")+'>'+
+    '</div>'+
+    '<div class="macro-grid" style="grid-template-columns:1fr 1fr;margin-top:8px">'+
+      '<div><label class="note">Día de la semana</label><select id="nm_day">'+dayOpts+'</select></div>'+
+      '<div><label class="note">Hora</label><input type="time" id="nm_t" value="'+esc(mNotif.t||"09:00")+'"></div>'+
+    '</div>'+
+    '<button type="button" class="main" id="save_custom_notifs">Guardar recordatorios</button>'+
+  '</div>';
 
   var cloudHtml="";
   if(c.uid){
@@ -1856,6 +2150,7 @@ function vSet(){
     '<p class="note">Estado: '+(st.hc.available?(st.hc.granted?"conectado ✓":"disponible, falta permiso"):"no disponible (¿estás en el APK?)")+'</p>'+
     '<button class="alt" id="hcc">Conectar y dar permisos</button>'+
     '<p class="note">En Samsung Health: Ajustes › Health Connect › Permisos de aplicaciones › Trainer, activa <b>Nutrición</b>, <b>Ejercicio (leer y escribir)</b> y <b>Frecuencia cardíaca (leer)</b>.</p></div>'+
+    remindersCardHtml+
     '<div class="card">'+
       '<div class="card-head"><b>API de IA (Google AI Studio · Gemini)</b>'+aiBtnHtml+'</div>'+
       '<p class="note">'+(locked?"Campos bloqueados. Toca ✏️ para modificar.":"Obtén tu clave gratis en <b>aistudio.google.com</b> (empieza con <code>AIza…</code>).")+'</p>'+
@@ -2349,10 +2644,11 @@ function lockAiSettings(){
 }
 
 document.addEventListener("click",async function(e){
-  var exBtn=e.target.closest("[data-ex]");
-  if(exBtn){
-    var exKey=exBtn.getAttribute("data-ex");
-    st.openEx=(st.openEx===exKey)?null:exKey;
+  var howBtn=e.target.closest("[data-howto]");
+  if(howBtn){
+    e.stopPropagation();
+    var hKey=howBtn.getAttribute("data-howto");
+    st.openHowTo=(st.openHowTo===hKey)?null:hKey;
     render();
     return;
   }
@@ -2375,8 +2671,51 @@ document.addEventListener("click",async function(e){
     editingLogIdx=null;
     logEditDraft=null;
     confirmDelLogIdx=null;
+    editingFoodGoal=false;
     render();
     if(st.view==="set")hcStatus();
+  }
+  else if(t.id==="go_meas_form"||t.id==="go_meas_pill"){
+    st.view="prog";
+    render();
+    setTimeout(function(){
+      var inp=document.querySelector("#app input[type=number]");
+      if(inp)inp.scrollIntoView({behavior:"smooth",block:"center"});
+    },60);
+  }
+  else if(t.id==="toggle_fgoal_edit"){editingFoodGoal=!editingFoodGoal;render();}
+  else if(t.id==="cancel_food_goal"){editingFoodGoal=false;render();}
+  else if(t.id==="save_food_goal"){
+    var pId=st.phase||1;
+    var kEl=$("#fg_kcal"),pEl=$("#fg_prot");
+    var kVal=Math.max(800,Math.round(Number(kEl?kEl.value:0)||DEFAULT_PHASE_GOALS[pId].kcal));
+    var pVal=Math.max(30,Math.round(Number(pEl?pEl.value:0)||DEFAULT_PHASE_GOALS[pId].protein));
+    st.phaseGoals[pId]={kcal:kVal,protein:pVal};
+    editingFoodGoal=false;
+    toast("Meta de Fase "+pId+" actualizada ✓");
+    render();
+  }
+  else if(t.id==="reset_food_goal"){
+    var pIdR=st.phase||1;
+    st.phaseGoals[pIdR]=Object.assign({},DEFAULT_PHASE_GOALS[pIdR]);
+    editingFoodGoal=false;
+    toast("Meta restaurada a valor por defecto");
+    render();
+  }
+  else if(t.id==="save_custom_notifs"){
+    var fOnEl=$("#nf_on"),t0El=$("#nf_t0"),t1El=$("#nf_t1"),t2El=$("#nf_t2");
+    var mOnEl=$("#nm_on"),mDayEl=$("#nm_day"),mTEl=$("#nm_t");
+    var times=[
+      (t0El&&t0El.value)||"09:00",
+      (t1El&&t1El.value)||"15:00",
+      (t2El&&t2El.value)||"19:00"
+    ];
+    st.notif.f={on:!!(fOnEl&&fOnEl.checked),times:times,t:times[0]};
+    st.notif.m={on:!!(mOnEl&&mOnEl.checked),day:Number(mDayEl?mDayEl.value:0),t:(mTEl&&mTEl.value)||"09:00"};
+    save();
+    var ok=await syncCustomReminders(true);
+    toast(ok?"Recordatorios guardados y programados ✓":"Preferencias guardadas ✓");
+    render();
   }
   else if(t.id==="toggle_tledit"){tlEditing=!tlEditing;render();}
   else if(t.id==="tl_toggle_done"){
@@ -2495,14 +2834,14 @@ document.addEventListener("click",async function(e){
   else if(t.id==="sync_food_hc")syncTodayFoodToHc();
   else if(t.id==="edit_ai"){aiEditing=true;render();}
   else if(t.id==="save_ai"||t.id==="lock_ai"){lockAiSettings();}
-  else if(t.id==="toggle_moon"||t.id==="exit_moon"){st.moonMode=!st.moonMode;st.sess={checks:{},sets:{},start:null};st.openEx=null;render();}
-  else if(t.dataset.mday!==undefined){st.moonDay=+t.dataset.mday;st.sess={checks:{},sets:{},start:null};st.openEx=null;render();}
+  else if(t.id==="toggle_moon"||t.id==="exit_moon"){st.moonMode=!st.moonMode;st.sess={checks:{},sets:{},start:null};st.openHowTo=null;render();}
+  else if(t.dataset.mday!==undefined){st.moonDay=+t.dataset.mday;st.sess={checks:{},sets:{},start:null};st.openHowTo=null;render();}
   else if(t.dataset.ph){
     st.phase=+t.dataset.ph;
     tlEditing=false;
     getCurrentTimelineStep();
     st.sess={checks:{},sets:{},start:null};
-    st.openEx=null;
+    st.openHowTo=null;
     render();
   }
   else if(t.dataset.day){
@@ -2577,7 +2916,7 @@ setInterval(function(){
     lt.textContent="⏱️ "+m+" min";
   }
 },15000);
-render();hcStatus();if(st.cloud&&st.cloud.uid)cloudPull(true);
+render();hcStatus();syncCustomReminders(false);if(st.cloud&&st.cloud.uid)cloudPull(true);
 </script>
 </body>
 </html>
