@@ -311,15 +311,15 @@ window.onerror=function(msg,src,line){
 window.HB=function(){
   return window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.HealthBridge;
 };
-function isOldModel(m){
+function isBrokenModel(m){
   if(!m)return true;
   var s=String(m).trim().toLowerCase();
-  return s.indexOf("claude-")===0||s==="gemini-2.5-flash"||s==="gemini-2.5-flash-lite";
+  return s.indexOf("claude-")===0||s==="gemini-3.8-flash"||s==="gemini-3.6-flash"||s==="gemini-3.1-flash-lite"||s.indexOf("gemini-1.5-")===0||s==="gemini-pro";
 }
 var KEY="entreno-lucia-v1";
 var rawSaved={};
 try{rawSaved=JSON.parse(localStorage.getItem(KEY)||"{}");}catch(e){rawSaved={};}
-if(rawSaved.model&&isOldModel(rawSaved.model))rawSaved.model="gemini-3.8-flash";
+if(rawSaved.model&&isBrokenModel(rawSaved.model))rawSaved.model="gemini-2.5-flash";
 
 var DEFAULT_PHASE_GOALS={
   1:{kcal:1600,protein:110},
@@ -343,7 +343,7 @@ window.st=Object.assign({
   favorites:[],
   log:[],
   apiKey:"",
-  model:"gemini-3.8-flash",
+  model:"gemini-2.5-flash",
   hc:{available:false,granted:false},
   openEx:null,
   openHowTo:null,
@@ -365,6 +365,7 @@ window.st=Object.assign({
 },rawSaved);
 
 var st=window.st;
+if(isBrokenModel(st.model))st.model="gemini-2.5-flash";
 st.sess=Object.assign({checks:{},sets:{},loads:{},start:null},st.sess||{});
 if(!st.sess.loads||typeof st.sess.loads!=="object")st.sess.loads={};
 if(!st.exLoads||typeof st.exLoads!=="object")st.exLoads={};
@@ -1683,7 +1684,7 @@ function mergeState(remote){
     if(remote.notif)st.notif=Object.assign(st.notif,remote.notif);
     if(remote.sess)st.sess=Object.assign({checks:{},sets:{},loads:{},start:null},remote.sess);
     if(remote.apiKey){st.apiKey=remote.apiKey;aiEditing=false;}
-    if(remote.model&&!isOldModel(remote.model))st.model=remote.model;
+    if(remote.model&&!isBrokenModel(remote.model))st.model=remote.model;
     st.updatedAt=remote.updatedAt;
   }else{
     st.food=mergeBy(st.food,remote.food,"time");
@@ -1692,6 +1693,7 @@ function mergeState(remote){
       aiEditing=false;
     }
   }
+  if(isBrokenModel(st.model))st.model="gemini-2.5-flash";
   mergeChallengeState(remote.challenge);
   syncTimelineFromLog(st.phase,false);
 }
@@ -2728,47 +2730,112 @@ function shrink(file){
   return new Promise(function(ok,no){
     var im=new Image(),u=URL.createObjectURL(file);
     im.onload=function(){
-      var k=Math.min(1,1024/Math.max(im.width,im.height)),c=document.createElement("canvas");
-      c.width=im.width*k;c.height=im.height*k;
-      c.getContext("2d").drawImage(im,0,0,c.width,c.height);
-      var url=c.toDataURL("image/jpeg",.8);
-      ok({url:url,b64:url.split(",")[1]});
+      try{
+        var k=Math.min(1,1024/Math.max(im.width,im.height)),c=document.createElement("canvas");
+        c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+        c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+        var url=c.toDataURL("image/jpeg",.82);
+        URL.revokeObjectURL(u);
+        ok({url:url,b64:url.split(",")[1]});
+      }catch(err){
+        URL.revokeObjectURL(u);
+        no(err);
+      }
     };
-    im.onerror=no;im.src=u;
+    im.onerror=function(err){URL.revokeObjectURL(u);no(err);};
+    im.src=u;
   });
 }
 
 async function callGeminiModel(mdl,parts){
-  var r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(mdl)+":generateContent?key="+encodeURIComponent(st.apiKey),{
+  var apiKey=(st.apiKey||"").trim();
+  var r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(mdl)+":generateContent?key="+encodeURIComponent(apiKey),{
     method:"POST",
     headers:{"content-type":"application/json"},
     body:JSON.stringify({contents:[{parts:parts}],generationConfig:{responseMimeType:"application/json",temperature:0.2}})
   });
   var j=await r.json();
-  if(!r.ok)throw new Error((j.error&&j.error.message)||String(r.status));
+  if(!r.ok){
+    var msg=(j.error&&j.error.message)||String(r.status);
+    var err=new Error(msg);
+    err.status=r.status;
+    throw err;
+  }
   var c0=j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts;
-  var raw=(c0||[]).map(function(p){return p.text||"";}).join("");
+  var raw=(c0||[]).filter(function(p){return !p.thought;}).map(function(p){return p.text||"";}).join("");
+  if(!raw)raw=(c0||[]).map(function(p){return p.text||"";}).join("");
   var t=raw.split("```json").join("").split("```").join("").trim();
-  return JSON.parse(t.slice(t.indexOf("{"),t.lastIndexOf("}")+1));
+  var sIdx=t.indexOf("{"),eIdx=t.lastIndexOf("}");
+  if(sIdx===-1||eIdx===-1)throw new Error("Respuesta inválida de Gemini");
+  return JSON.parse(t.slice(sIdx,eIdx+1));
+}
+
+async function discoverFlashModel(){
+  var apiKey=(st.apiKey||"").trim();
+  if(!apiKey)return null;
+  try{
+    var r=await fetch("https://generativelanguage.googleapis.com/v1beta/models?key="+encodeURIComponent(apiKey));
+    if(!r.ok)return null;
+    var j=await r.json();
+    var list=(j.models||[]).filter(function(m){
+      var methods=m.supportedGenerationMethods||[];
+      return methods.indexOf("generateContent")!==-1&&m.name&&m.name.toLowerCase().indexOf("flash")!==-1;
+    });
+    if(!list.length)return null;
+    list.sort(function(a,b){return b.name.localeCompare(a.name);});
+    return list[0].name.replace(/^models\//,"");
+  }catch(e){
+    return null;
+  }
 }
 
 async function runGeminiQuery(parts){
-  var primary=(st.model||"gemini-3.8-flash").trim();
-  var queue=[primary,"gemini-3.8-flash","gemini-3.1-flash-lite","gemini-3.6-flash"].filter(function(m,idx,arr){
+  var rawPrimary=(st.model||"gemini-2.5-flash").trim();
+  var primary=isBrokenModel(rawPrimary)?"gemini-2.5-flash":rawPrimary;
+  var queue=[
+    primary,
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-3-flash-preview",
+    "gemini-3.1-flash-lite-preview",
+    "gemini-2.0-flash"
+  ].filter(function(m,idx,arr){
     return m&&arr.indexOf(m)===idx;
   });
+
   var lastErr=null;
+  var hadModelIssue=false;
   for(var i=0;i<queue.length;i++){
     try{
-      return await callGeminiModel(queue[i],parts);
+      var out=await callGeminiModel(queue[i],parts);
+      if(st.model!==queue[i]){
+        st.model=queue[i];
+        save(true);
+      }
+      return out;
     }catch(e){
       lastErr=e;
       var em=String(e.message||"").toLowerCase();
-      var retryable=em.indexOf("high demand")!==-1||em.indexOf("no longer available")!==-1||em.indexOf("not found")!==-1||em.indexOf("503")!==-1||em.indexOf("404")!==-1;
-      if(!retryable)break;
+      if(em.indexOf("api key not valid")!==-1||em.indexOf("api_key_invalid")!==-1){
+        throw new Error("Tu API key de Gemini no es válida. Revísala en Ajustes.");
+      }
+      var isModelIssue=e.status===404||em.indexOf("not found")!==-1||em.indexOf("no longer available")!==-1||em.indexOf("not supported")!==-1;
+      var isTempIssue=e.status===429||e.status===500||e.status===503||em.indexOf("high demand")!==-1||em.indexOf("overloaded")!==-1||em.indexOf("quota")!==-1;
+      if(isModelIssue)hadModelIssue=true;
+      if(!isModelIssue&&!isTempIssue)break;
     }
   }
-  throw lastErr||new Error("Error desconocido");
+
+  if(hadModelIssue){
+    var discovered=await discoverFlashModel();
+    if(discovered&&queue.indexOf(discovered)===-1){
+      var res=await callGeminiModel(discovered,parts);
+      st.model=discovered;
+      save(true);
+      return res;
+    }
+  }
+  throw lastErr||new Error("Error desconocido con Gemini");
 }
 
 async function estimate(){
@@ -2789,7 +2856,7 @@ async function estimate(){
     draft.mult=1;
     draft.modText="";
   }catch(e){
-    toast("Error IA: "+e.message);
+    toast("Error IA: "+e.message,7000);
   }
   draft.busy=false;render();
 }
@@ -2811,7 +2878,7 @@ async function consultCalories(){
     lookup.mult=1;
     lookup.modText="";
   }catch(e){
-    toast("Error IA: "+e.message);
+    toast("Error IA: "+e.message,7000);
   }
   lookup.busy=false;render();
 }
@@ -2845,7 +2912,7 @@ async function aiModifyResult(mode){
     obj.modText="";
     toast("Recalculado ✓");
   }catch(e){
-    toast("Error IA: "+e.message);
+    toast("Error IA: "+e.message,7000);
   }
   obj.modBusy=false;render();
 }
@@ -2870,7 +2937,7 @@ async function aiModifyEditedFood(){
     editDraft.modText="";
     toast("Recalculado · Revisa y pulsa Guardar cambios");
   }catch(e){
-    toast("Error IA: "+e.message);
+    toast("Error IA: "+e.message,7000);
   }
   editDraft.busy=false;render();
 }
@@ -3200,7 +3267,8 @@ async function finish(){
 function lockAiSettings(){
   var kEl=$("#key"),mEl=$("#model");
   var kVal=(kEl?kEl.value:st.apiKey).trim();
-  var mVal=(mEl?mEl.value:st.model).trim()||"gemini-3.8-flash";
+  var mVal=(mEl?mEl.value:st.model).trim()||"gemini-2.5-flash";
+  if(isBrokenModel(mVal))mVal="gemini-2.5-flash";
   if(!kVal)return toast("Ingresa primero tu API Key");
   st.apiKey=kVal;
   st.model=mVal;
@@ -3480,8 +3548,14 @@ document.addEventListener("click",async function(e){
 document.addEventListener("change",async function(e){
   var t=e.target;
   if(t.dataset.ck){st.sess.checks[t.dataset.ck]=t.checked;st.sess.start=st.sess.start||Date.now();save();render();}
-  else if(t.id==="photo"&&t.files[0]){draft.img=await shrink(t.files[0]);draft.res=null;render();}
-  else if(t.id==="lphoto"&&t.files[0]){lookup.img=await shrink(t.files[0]);lookup.res=null;render();}
+  else if(t.id==="photo"&&t.files[0]){
+    try{draft.img=await shrink(t.files[0]);draft.res=null;render();}
+    catch(err){toast("No se pudo procesar la foto");}
+  }
+  else if(t.id==="lphoto"&&t.files[0]){
+    try{lookup.img=await shrink(t.files[0]);lookup.res=null;render();}
+    catch(err){toast("No se pudo procesar la foto");}
+  }
   else if(t.id==="lookup_cat_sel"){lookup.cat=t.value;render();}
   else if(t.id==="ef_cat"&&editDraft){editDraft.mealCat=t.value;}
   else if(t.id==="el_date"&&logEditDraft){logEditDraft.date=t.value;}
