@@ -193,7 +193,7 @@ img.prev{max-width:100%;border-radius:12px;margin-top:8px}
 }
 .meal-row.on .meal-plus{background:var(--sageD);color:#fff;border-color:var(--sageD)}
 
-/* Sub-pestañas de Comida, Navegación de Días y Sugerencias */
+/* Sub-pestañas de Comida y Navegación de Días */
 .sub-tabs{
   display:flex;gap:8px;background:var(--card);padding:5px;border-radius:12px;
   border:1px solid var(--line);margin:10px 0;
@@ -214,14 +214,6 @@ img.prev{max-width:100%;border-radius:12px;margin-top:8px}
   display:inline-flex;align-items:center;justify-content:center;
 }
 .day-nav-btn:disabled{opacity:.38;cursor:not-allowed}
-.advice-card{
-  margin-top:10px;padding:10px;border-radius:12px;background:var(--bg);
-  border:1.5px solid var(--sageD);
-}
-.advice-opt{
-  padding:9px;border-radius:10px;background:var(--card);border:1px solid var(--line);
-  margin-top:8px;
-}
 .portion-box{
   margin-top:10px;padding:10px;border-radius:12px;background:var(--bg);
   border:1px solid var(--line);
@@ -1280,7 +1272,6 @@ var workoutListExpanded=false;
 var sessionsExpanded=false;
 var draft={cat:defaultMealCat(),img:null,text:"",res:null,mult:1,modText:"",busy:false,modBusy:false};
 var lookup={cat:defaultMealCat(),img:null,text:"",res:null,mult:1,modText:"",busy:false,modBusy:false};
-var mealAdvice={open:false,busy:false,dateKey:"",data:null};
 var editingFoodTime=null;
 var editDraft=null;
 var confirmDelTime=null;
@@ -2422,30 +2413,6 @@ function renderFoodGoalsCard(T){
     '</div>';
   }
 
-  var adviceHtml="";
-  if(mealAdvice.open&&mealAdvice.dateKey===T.dateKey&&mealAdvice.data){
-    var adv=mealAdvice.data;
-    var opts=(adv.options||[]).map(function(op,idx){
-      var cObj=getMealCatObj(op.mealCat||defaultMealCat());
-      return '<div class="advice-opt">'+
-        '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px">'+
-          '<b>'+(idx+1)+'. '+esc(op.name)+'</b>'+
-          '<span class="tag">'+Math.round(op.kcal||0)+' kcal · '+round1(op.protein||0)+'g P</span>'+
-        '</div>'+
-        '<p class="note" style="margin:4px 0 6px">'+esc(op.desc||"")+'</p>'+
-        '<button type="button" class="alt" data-addadvice="'+idx+'" style="padding:6px 10px;font-size:.84rem">+ Registrar en '+esc(cObj.name)+'</button>'+
-      '</div>';
-    }).join("");
-    adviceHtml='<div class="advice-card">'+
-      '<div class="card-head">'+
-        '<b>✨ Sugerencias ajustadas a tu meta</b>'+
-        '<button type="button" class="mini-btn" id="close_meal_advice" title="Cerrar">✕</button>'+
-      '</div>'+
-      '<p class="note" style="margin:4px 0">'+esc(adv.summary||"")+'</p>'+
-      opts+
-    '</div>';
-  }
-
   var weekAvgLine=T.weekDaysCount>0
     ?'<div class="note" style="margin-top:8px;padding-top:7px;border-top:1px dashed var(--line)">📊 <b>Promedio semanal ('+T.weekDaysCount+' día'+(T.weekDaysCount===1?"":"s")+'):</b> '+T.weekAvgKcal.toLocaleString("es-MX")+' kcal · '+T.weekAvgProt+' g proteína</div>'
     :'';
@@ -2475,10 +2442,6 @@ function renderFoodGoalsCard(T){
       '<span class="note">'+protSub+'</span>'+
     '</div>'+
     weekAvgLine+
-    '<button type="button" class="alt" id="ask_meal_advice" '+(mealAdvice.busy?"disabled":"")+' style="width:100%;margin-top:10px;font-weight:700">'+
-      (mealAdvice.busy?"Pensando 3 opciones exactas…":"✨ ¿Qué ceno / qué me falta hoy?")+
-    '</button>'+
-    adviceHtml+
     editArea+
   '</div>';
 }
@@ -2851,69 +2814,6 @@ async function consultCalories(){
     toast("Error IA: "+e.message);
   }
   lookup.busy=false;render();
-}
-
-async function askWhatToEatToday(){
-  if(!st.apiKey)return toast("Pon tu API key de Google AI Studio en Ajustes");
-  var T=dayTotals();
-  var pId=st.phase||1;
-  var pObj=PHASES.find(function(x){return x.id===pId;})||PHASES[0];
-  var goalObj=(st.phaseGoals&&st.phaseGoals[pId])||DEFAULT_PHASE_GOALS[pId];
-  var targetKcal=Number(goalObj.kcal)||1600;
-  var targetProt=Number(goalObj.protein)||110;
-  var remKcal=Math.round(targetKcal-T.kcal);
-  var remProt=round1(targetProt-T.p);
-  var h=new Date().getHours();
-  var momentLabel=h<12?"desayuno / mañana":(h<17?"almuerzo / tarde":"cena / noche");
-  var eatenList=T.it.length
-    ?T.it.map(function(f){return f.name+" ("+Math.round(f.kcal)+" kcal, "+round1(f.protein||0)+"g P)";}).join("; ")
-    :"ninguna comida registrada aún";
-
-  mealAdvice.busy=true;
-  mealAdvice.open=true;
-  mealAdvice.dateKey=T.dateKey;
-  render();
-
-  var prompt="Eres una nutrióloga deportiva práctica en México.\n"+
-    "Fase actual: "+pObj.name+(st.moonMode?" (Moon Cycle)":"")+".\n"+
-    "Meta diaria: "+targetKcal+" kcal y "+targetProt+" g de proteína.\n"+
-    "Consumido en este día ("+formatFoodDayLabel(foodDateOffset,T.dateObj)+"): "+Math.round(T.kcal)+" kcal y "+round1(T.p)+" g de proteína.\n"+
-    "Restante para cumplir la meta: "+(remKcal>0?remKcal+" kcal":"0 kcal (ya alcanzó/superó calorías)")+" y "+(remProt>0?remProt+" g de proteína":"0 g de proteína (meta cumplida)")+".\n"+
-    "Comidas ya registradas hoy: "+eatenList+".\n"+
-    "Momento actual: "+momentLabel+".\n"+
-    "Sugiere 3 opciones rápidas, realistas y fáciles de preparar en casa en México que se ajusten lo más exacto posible a las calorías y proteína restantes (si ya cumplió metas, sugiere opciones muy ligeras o altas en proteína magra).\n"+
-    "Responde SOLO con JSON válido: {\"summary\":string breve de 1 frase con el diagnóstico de lo que falta,\"options\":[{\"name\":string,\"desc\":string con ingredientes y cantidades exactas,\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"mealCat\":\"desayuno\"|\"boc_manana\"|\"almuerzo\"|\"boc_tarde\"|\"cena\"|\"boc_noche\"}]}.";
-
-  try{
-    var res=await runGeminiQuery([{text:prompt}]);
-    mealAdvice.data=res;
-  }catch(e){
-    mealAdvice.open=false;
-    toast("Error IA: "+e.message);
-  }
-  mealAdvice.busy=false;
-  render();
-}
-
-async function addSuggestedMeal(optIdx){
-  if(!mealAdvice.data||!Array.isArray(mealAdvice.data.options))return;
-  var op=mealAdvice.data.options[optIdx];
-  if(!op)return;
-  var catObj=getMealCatObj(op.mealCat||defaultMealCat());
-  var item={
-    name:String(op.name||"Opción sugerida"),
-    kcal:Math.max(0,Math.round(Number(op.kcal)||0)),
-    protein:Math.max(0,round1(op.protein)),
-    carbs:Math.max(0,round1(op.carbs)),
-    fat:Math.max(0,round1(op.fat)),
-    mealCat:catObj.id,
-    mealCategory:catObj.name,
-    mealType:catObj.hcType,
-    time:selectedDayTimestamp(catObj.id)
-  };
-  var msg=await logFoodItem(item,catObj.name);
-  toast("✨ "+msg,msg.indexOf("Error HC")!==-1?8000:4200);
-  render();
 }
 
 async function aiModifyResult(mode){
@@ -3376,9 +3276,6 @@ document.addEventListener("click",async function(e){
     editingFoodTime=null;editDraft=null;confirmDelTime=null;
     render();
   }
-  else if(t.id==="ask_meal_advice")askWhatToEatToday();
-  else if(t.id==="close_meal_advice"){mealAdvice.open=false;render();}
-  else if(t.dataset.addadvice!==undefined)addSuggestedMeal(+t.dataset.addadvice);
   else if(t.id==="g_ex_start")startGuidedExTimer();
   else if(t.id==="g_ex_pause")pauseGuidedExTimer();
   else if(t.id==="g_ex_reset")resetGuidedExTimer();
