@@ -21,7 +21,7 @@
   box-sizing:border-box;
   -webkit-tap-highlight-color:transparent;
 }
-button,.chip,.meal-row,.set,.fav-chip,.sub-tab,.tl-step,.collapse-head{
+button,.chip,.meal-row,.set,.fav-chip,.sub-tab,.tl-step,.collapse-head,.p-chip{
   user-select:none;
   -webkit-user-select:none;
   outline:none;
@@ -127,11 +127,27 @@ h2{font-size:1.15rem;margin-top:1.2em}
 .row:last-child{border:0}
 .row input[type=checkbox]{width:22px;height:22px;accent-color:var(--sageD);flex:none;margin-top:2px}
 .note{color:var(--soft);font-size:.88rem}
-.sets{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.sets{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center}
 .set{width:38px;height:38px;border-radius:10px;border:2px solid var(--sage);background:none;color:var(--ink);font:inherit;cursor:pointer}
 .set.on{background:var(--sage);color:#fff}
 .set.moon-set{border-color:var(--sakuraD)}
 .set.moon-set.on{background:var(--sakuraD);color:#fff}
+
+/* Memoria de peso / banda */
+.load-box{
+  margin-top:7px;padding:7px 9px;border-radius:10px;background:var(--bg);
+  border:1px solid var(--line);display:flex;flex-direction:column;gap:5px;
+}
+.load-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.load-in{
+  flex:1;min-width:130px;padding:6px 9px !important;font-size:.88rem !important;
+  border-radius:8px !important;background:var(--card) !important;
+}
+.last-load-pill{
+  font-size:.78rem;padding:3px 9px;border-radius:99px;background:var(--lav);
+  color:#261f36;border:0;cursor:pointer;font-weight:700;display:inline-flex;align-items:center;gap:4px;
+}
+
 button.main{
   width:100%;padding:13px;border:0;border-radius:12px;
   background:var(--sageD);color:#fff;font:inherit;font-weight:700;margin-top:10px;cursor:pointer;
@@ -177,7 +193,7 @@ img.prev{max-width:100%;border-radius:12px;margin-top:8px}
 }
 .meal-row.on .meal-plus{background:var(--sageD);color:#fff;border-color:var(--sageD)}
 
-/* Sub-pestañas de Comida, Ajuste de Porción y Edición */
+/* Sub-pestañas de Comida, Navegación de Días y Sugerencias */
 .sub-tabs{
   display:flex;gap:8px;background:var(--card);padding:5px;border-radius:12px;
   border:1px solid var(--line);margin:10px 0;
@@ -187,6 +203,25 @@ img.prev{max-width:100%;border-radius:12px;margin-top:8px}
   color:var(--soft);font:inherit;font-weight:700;cursor:pointer;text-align:center;
 }
 .sub-tab.on{background:var(--sageD);color:#fff}
+.day-nav{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:7px 10px;margin:8px 0;
+}
+.day-nav-btn{
+  border:1px solid var(--line);background:var(--bg);color:var(--ink);
+  width:36px;height:34px;border-radius:10px;font-weight:700;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;
+}
+.day-nav-btn:disabled{opacity:.38;cursor:not-allowed}
+.advice-card{
+  margin-top:10px;padding:10px;border-radius:12px;background:var(--bg);
+  border:1.5px solid var(--sageD);
+}
+.advice-opt{
+  padding:9px;border-radius:10px;background:var(--card);border:1px solid var(--line);
+  margin-top:8px;
+}
 .portion-box{
   margin-top:10px;padding:10px;border-radius:12px;background:var(--bg);
   border:1px solid var(--line);
@@ -256,6 +291,13 @@ img.prev{max-width:100%;border-radius:12px;margin-top:8px}
 .rest-clock{
   font-family:Georgia,serif;font-size:2.7rem;font-weight:700;color:var(--sageD);margin:6px 0;
 }
+.ex-timer-box{
+  margin:10px 0;padding:12px;border-radius:12px;
+  background:rgba(138,164,124,.14);border:1.5px solid var(--sageD);
+}
+.ex-timer-box.switching{
+  background:rgba(232,184,196,.24);border-color:var(--sakuraD);
+}
 </style>
 </head>
 <body>
@@ -301,9 +343,10 @@ window.st=Object.assign({
   timelineStep:null,
   phaseProgress:{},
   phaseGoals:JSON.parse(JSON.stringify(DEFAULT_PHASE_GOALS)),
+  exLoads:{},
   moonMode:false,
   moonDay:0,
-  sess:{checks:{},sets:{},start:null},
+  sess:{checks:{},sets:{},loads:{},start:null},
   food:[],
   favorites:[],
   log:[],
@@ -317,7 +360,7 @@ window.st=Object.assign({
   scrub:null,
   lock:false,
   bestStreak:0,
-  challenge:{week:"",count:0,claimed:false},
+  challenge:{week:"",count:0,manual:0,claimed:false},
   xpBonus:0,
   restPref:60,
   notif:{
@@ -330,12 +373,14 @@ window.st=Object.assign({
 },rawSaved);
 
 var st=window.st;
-st.sess=Object.assign({checks:{},sets:{},start:null},st.sess||{});
+st.sess=Object.assign({checks:{},sets:{},loads:{},start:null},st.sess||{});
+if(!st.sess.loads||typeof st.sess.loads!=="object")st.sess.loads={};
+if(!st.exLoads||typeof st.exLoads!=="object")st.exLoads={};
 st.cloud=Object.assign({apiKey:window.CFG.key,projectId:window.CFG.proj,email:"",uid:"",idToken:"",refreshToken:"",lastSync:0},st.cloud||{});
 st.cloud.apiKey=window.CFG.key;
 st.cloud.projectId=window.CFG.proj;
 st.hc=Object.assign({available:false,granted:false},st.hc||{});
-st.challenge=Object.assign({week:"",count:0,claimed:false},st.challenge||{});
+st.challenge=Object.assign({week:"",count:0,manual:0,claimed:false},st.challenge||{});
 if(!st.phaseProgress||typeof st.phaseProgress!=="object")st.phaseProgress={};
 if(!st.phaseGoals||typeof st.phaseGoals!=="object")st.phaseGoals={};
 [1,2,3,4].forEach(function(pid){
@@ -403,6 +448,39 @@ function applyPhaseTheme(){
   r.setProperty("--sage",pal.sage);
   r.setProperty("--sageD",pal.sageD);
   r.setProperty("--line",pal.line);
+}
+
+/* ===== WAKE LOCK (PANTALLA SIEMPRE ENCENDIDA AL ENTRENAR) ===== */
+var wakeLockSentinel=null;
+
+function shouldKeepScreenAwake(){
+  if(guided&&guided.active)return true;
+  if(st.view==="train"&&st.sess&&st.sess.start!=null)return true;
+  return false;
+}
+
+function updateWakeBadge(){
+  var el=document.getElementById("wake_pill");
+  if(el)el.style.display=wakeLockSentinel?"inline-block":"none";
+}
+
+async function syncWakeLock(){
+  if(!("wakeLock" in navigator))return;
+  if(shouldKeepScreenAwake()){
+    if(!wakeLockSentinel){
+      try{
+        wakeLockSentinel=await navigator.wakeLock.request("screen");
+        wakeLockSentinel.addEventListener("release",function(){
+          wakeLockSentinel=null;
+          updateWakeBadge();
+        });
+      }catch(e){}
+    }
+  }else if(wakeLockSentinel){
+    try{await wakeLockSentinel.release();}catch(e){}
+    wakeLockSentinel=null;
+  }
+  updateWakeBadge();
 }
 
 /* ===== NOTIFICACIONES NATIVAS (COMIDA 9/15/19 + MEDIDAS SEMANALES) ===== */
@@ -521,6 +599,13 @@ var WEEKLY_CHALLENGES=[
   {id:"hip100",title:"100 hip thrust en la semana",unit:"reps",target:100,match:"hip thrust"}
 ];
 
+function normalizeTxt(s){
+  return String(s||"").toLowerCase()
+    .replace(/[áàä]/g,"a").replace(/[éèë]/g,"e")
+    .replace(/[íìï]/g,"i").replace(/[óòö]/g,"o")
+    .replace(/[úùü]/g,"u");
+}
+
 function getWeekKey(ts){
   var d=new Date(ts||Date.now());
   var day=(d.getDay()+6)%7;
@@ -528,15 +613,77 @@ function getWeekKey(ts){
   return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();
 }
 
+function parsePerSetAmount(rStr){
+  var s=String(rStr||"");
+  var n=parseInt(s,10)||12;
+  var low=s.toLowerCase();
+  if(low.indexOf("por lado")!==-1||low.indexOf("por pierna")!==-1){
+    n=n*2;
+  }
+  return n;
+}
+
+function inferLogExercises(logItem){
+  if(!logItem)return[];
+  if(Array.isArray(logItem.exercises)&&logItem.exercises.length){
+    return logItem.exercises;
+  }
+  var t=String(logItem.title||"");
+  if(logItem.moon||t.indexOf("Moon Cycle")!==-1){
+    var md=MOON_DAYS.find(function(m){return t.indexOf(m.n)!==-1;});
+    return md?md.ex.map(function(e){return{n:e.n,sets:e.s,r:e.r};}):[];
+  }
+  var pMatch=PHASES.find(function(p){return t.indexOf(p.name+" ·")===0;});
+  if(pMatch){
+    var dMatch=pMatch.days.find(function(d){
+      var code=String(d.n.split("·")[0]||"").trim();
+      return t.indexOf("Día "+d.n)!==-1||t.indexOf("Día "+code)!==-1;
+    });
+    if(dMatch){
+      return dMatch.ex.map(function(e){return{n:e.n,sets:e.s,r:e.r};});
+    }
+  }
+  return[];
+}
+
+function calcChallengeFromWeekLogs(wk,matchKey){
+  var mNorm=normalizeTxt(matchKey);
+  var total=0;
+  (st.log||[]).forEach(function(l){
+    if(!l||getWeekKey(l.start)!==wk)return;
+    var exList=inferLogExercises(l);
+    exList.forEach(function(ex){
+      var setsDone=Number(ex.sets!=null?ex.sets:ex.s)||0;
+      if(setsDone>0&&normalizeTxt(ex.n).indexOf(mNorm)!==-1){
+        total+=setsDone*parsePerSetAmount(ex.r);
+      }
+    });
+  });
+  return total;
+}
+
 function activeChallenge(){
   var wk=getWeekKey();
   var parts=wk.split("-");
   var seed=(+parts[0])*53+(+parts[1])*5+(+parts[2]);
   var def=WEEKLY_CHALLENGES[Math.abs(seed)%WEEKLY_CHALLENGES.length];
-  if(st.challenge.week!==wk){
-    st.challenge={week:wk,count:0,claimed:false};
+  if(!st.challenge||st.challenge.week!==wk){
+    st.challenge={week:wk,count:0,manual:0,claimed:false};
   }
-  return Object.assign({},def,{count:st.challenge.count||0,claimed:!!st.challenge.claimed});
+  var autoCount=calcChallengeFromWeekLogs(wk,def.match);
+  if(typeof st.challenge.manual!=="number"){
+    var prevCount=Number(st.challenge.count)||0;
+    st.challenge.manual=prevCount>autoCount?(prevCount-autoCount):0;
+  }
+  var manualCount=Math.max(0,Number(st.challenge.manual)||0);
+  st.challenge.manual=manualCount;
+  st.challenge.count=autoCount+manualCount;
+  return Object.assign({},def,{
+    count:st.challenge.count,
+    autoCount:autoCount,
+    manual:manualCount,
+    claimed:!!st.challenge.claimed
+  });
 }
 
 function calcGamification(){
@@ -610,12 +757,12 @@ function calcGamification(){
 
 /* ===== CATEGORÍAS DE COMIDA (ORDEN CRONOLÓGICO) ===== */
 var MEAL_CATS=[
-  {id:"desayuno",name:"Desayuno",ico:"🌅",hcType:1},
-  {id:"boc_manana",name:"Bocadillo/mañana",ico:"🌤️",hcType:4},
-  {id:"almuerzo",name:"Almuerzo",ico:"☀️",hcType:2},
-  {id:"boc_tarde",name:"Bocadillo/tarde",ico:"⛅",hcType:4},
-  {id:"cena",name:"Cena",ico:"🌙",hcType:3},
-  {id:"boc_noche",name:"Bocadillo/noche",ico:"🌒",hcType:4}
+  {id:"desayuno",name:"Desayuno",ico:"🌅",hcType:1,defHour:9},
+  {id:"boc_manana",name:"Bocadillo/mañana",ico:"🌤️",hcType:4,defHour:11},
+  {id:"almuerzo",name:"Almuerzo",ico:"☀️",hcType:2,defHour:14},
+  {id:"boc_tarde",name:"Bocadillo/tarde",ico:"⛅",hcType:4,defHour:17},
+  {id:"cena",name:"Cena",ico:"🌙",hcType:3,defHour:20},
+  {id:"boc_noche",name:"Bocadillo/noche",ico:"🌒",hcType:4,defHour:21}
 ];
 
 function catOrderIndex(id){
@@ -815,6 +962,51 @@ var PHASES=[
   }
 ];
 
+/* ===== MEMORIA DE PESO / BANDA POR EJERCICIO ===== */
+function exLoadKey(name){
+  return normalizeTxt(name).trim();
+}
+
+function getLastExLoad(name){
+  var k=exLoadKey(name);
+  return(st.exLoads&&st.exLoads[k])||"";
+}
+
+function getCurrentExLoad(name){
+  var k=exLoadKey(name);
+  if(st.sess&&st.sess.loads&&Object.prototype.hasOwnProperty.call(st.sess.loads,k)){
+    return st.sess.loads[k];
+  }
+  return(st.exLoads&&st.exLoads[k])||"";
+}
+
+function renderExLoadControl(exName,phaseId){
+  var pid=phaseId||st.phase||1;
+  if(st.moonMode||pid<2)return "";
+  var k=exLoadKey(exName);
+  var lastVal=getLastExLoad(exName);
+  var curVal=getCurrentExLoad(exName);
+  var presets=pid===4?["5 kg","8 kg","10 kg","12 kg"]:["Ligera","Media","Fuerte"];
+  var pChips=presets.map(function(p){
+    var isSel=curVal.trim().toLowerCase()===p.toLowerCase();
+    return '<button type="button" class="p-chip '+(isSel?"on":"")+'" style="padding:3px 9px;font-size:.78rem" data-qload="'+esc(k)+'" data-qval="'+esc(p)+'">'+esc(p)+'</button>';
+  }).join("");
+  var lastBadge=lastVal
+    ?'<button type="button" class="last-load-pill" data-qload="'+esc(k)+'" data-qval="'+esc(lastVal)+'" title="Tocar para usar este valor">🏋️ Última vez: '+esc(lastVal)+'</button>'
+    :'<span class="note" style="font-size:.78rem">Sin registro previo</span>';
+  var ph=pid===4?"Ej: 8 kg, mochila…":"Ej: Banda fuerte…";
+  return '<div class="load-box">'+
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">'+
+      '<span class="note" style="font-size:.8rem"><b>Peso / banda hoy:</b></span>'+
+      lastBadge+
+    '</div>'+
+    '<div class="load-row">'+
+      '<input type="text" class="load-in" data-exload="'+esc(k)+'" placeholder="'+ph+'" value="'+esc(curVal)+'">'+
+      pChips+
+    '</div>'+
+  '</div>';
+}
+
 /* ===== GUÍA VISUAL Y TÉCNICA PARA MODO LISTA Y GUIADO ===== */
 function fallbackExerciseSvg(name){
   var n=String(name||"").toLowerCase();
@@ -1011,7 +1203,7 @@ function setTimelineStep(newIdx){
   ps.step=safeIdx;
   st.timelineStep=safeIdx;
   st.day=tl[safeIdx].workoutIdx;
-  st.sess={checks:{},sets:{},start:null};
+  st.sess={checks:{},sets:{},loads:{},start:null};
   st.openHowTo=null;
   return tl[safeIdx];
 }
@@ -1082,11 +1274,13 @@ var MOON_DAYS=[
 
 function $(s){return document.querySelector(s);}
 var foodTab="log";
+var foodDateOffset=0;
 var editingFoodGoal=false;
 var workoutListExpanded=false;
 var sessionsExpanded=false;
 var draft={cat:defaultMealCat(),img:null,text:"",res:null,mult:1,modText:"",busy:false,modBusy:false};
 var lookup={cat:defaultMealCat(),img:null,text:"",res:null,mult:1,modText:"",busy:false,modBusy:false};
+var mealAdvice={open:false,busy:false,dateKey:"",data:null};
 var editingFoodTime=null;
 var editDraft=null;
 var confirmDelTime=null;
@@ -1095,6 +1289,31 @@ var editingLogIdx=null;
 var logEditDraft=null;
 var confirmDelLogIdx=null;
 var syncTimer=null;
+
+function getSelectedFoodDate(){
+  var d=new Date();
+  d.setDate(d.getDate()+(foodDateOffset||0));
+  return d;
+}
+
+function formatFoodDayLabel(offset,dObj){
+  var shortD=dObj.toLocaleDateString("es-MX",{day:"numeric",month:"short"});
+  if(offset===0)return "Hoy · "+shortD;
+  if(offset===-1)return "Ayer · "+shortD;
+  var wk=dObj.toLocaleDateString("es-MX",{weekday:"short"});
+  wk=wk.charAt(0).toUpperCase()+wk.slice(1).replace(".","");
+  return wk+" · "+shortD;
+}
+
+function selectedDayTimestamp(catId){
+  if(foodDateOffset===0)return uniqueFoodTime();
+  var d=getSelectedFoodDate();
+  var cObj=getMealCatObj(catId||draft.cat);
+  d.setHours(cObj.defHour||12,0,0,0);
+  var t=d.getTime();
+  while(st.food.some(function(x){return x.time===t;}))t++;
+  return t;
+}
 
 function uniqueFoodTime(){
   var t=Date.now();
@@ -1107,7 +1326,7 @@ function save(skipCloud){
   try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}
   if(!skipCloud&&st.cloud&&st.cloud.uid&&st.cloud.idToken){
     clearTimeout(syncTimer);
-    syncTimer=setTimeout(function(){cloudPush(true);},1500);
+    syncTimer=setTimeout(function(){cloudPush(true);},1200);
   }
 }
 function toast(m,ms){
@@ -1131,22 +1350,31 @@ function toDateInputVal(ts){
   return y+"-"+m+"-"+day;
 }
 
-function vibrateFinish(){
-  try{if(navigator.vibrate)navigator.vibrate([250,110,250,110,400]);}catch(e){}
+function playBeep(freq,dur){
   try{
     var Ctx=window.AudioContext||window.webkitAudioContext;
     if(Ctx){
       var ctx=new Ctx(),osc=ctx.createOscillator(),g=ctx.createGain();
-      osc.type="sine";osc.frequency.value=660;
+      osc.type="sine";osc.frequency.value=freq||660;
       g.gain.setValueAtTime(0.14,ctx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+0.45);
+      g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+(dur||0.35));
       osc.connect(g);g.connect(ctx.destination);
-      osc.start();osc.stop(ctx.currentTime+0.45);
+      osc.start();osc.stop(ctx.currentTime+(dur||0.35));
     }
   }catch(e){}
 }
 
-/* ===== MODO GUIADO ===== */
+function vibrateFinish(){
+  try{if(navigator.vibrate)navigator.vibrate([250,110,250,110,400]);}catch(e){}
+  playBeep(660,0.45);
+}
+
+function vibrateSideSwitch(){
+  try{if(navigator.vibrate)navigator.vibrate([180,90,180]);}catch(e){}
+  playBeep(520,0.28);
+}
+
+/* ===== MODO GUIADO + CRONÓMETRO DE EJERCICIOS POR TIEMPO ===== */
 var guided={
   active:false,
   steps:[],
@@ -1154,8 +1382,135 @@ var guided={
   resting:false,
   restLeft:0,
   restTotal:60,
-  timer:null
+  timer:null,
+  exTimer:null,
+  exState:null
 };
+
+function parseTimedExercise(rawText){
+  var s=String(rawText||"").toLowerCase();
+  var m=s.match(/(\d+)\s*(?:-\s*(\d+))?\s*(s|seg|segundos?|min|minutos?)\b/);
+  if(!m)return null;
+  var v1=parseInt(m[1],10);
+  var v2=m[2]?parseInt(m[2],10):v1;
+  var unit=m[3]||"s";
+  var sec=v2;
+  if(unit.indexOf("min")===0)sec=v2*60;
+  if(sec<5||sec>180)return null;
+  var perSide=(s.indexOf("por lado")!==-1||s.indexOf("por pierna")!==-1);
+  return{sec:sec,perSide:perSide};
+}
+
+function clearExTimer(){
+  clearInterval(guided.exTimer);
+  guided.exTimer=null;
+}
+
+function ensureGuidedExState(){
+  var stp=guided.steps[guided.idx];
+  if(!stp||!stp.timed){
+    clearExTimer();
+    guided.exState=null;
+    return null;
+  }
+  if(!guided.exState||guided.exState.stepIdx!==guided.idx){
+    clearExTimer();
+    guided.exState={
+      stepIdx:guided.idx,
+      total:stp.timed.sec,
+      left:stp.timed.sec,
+      perSide:stp.timed.perSide,
+      side:1,
+      running:false,
+      switching:false,
+      switchLeft:0,
+      done:false
+    };
+  }
+  return guided.exState;
+}
+
+function updateGuidedExTimerDom(){
+  var es=guided.exState;
+  if(!es)return;
+  var numEl=document.getElementById("g_ex_num");
+  var barEl=document.getElementById("g_ex_bar");
+  var sideEl=document.getElementById("g_ex_side");
+  if(es.switching){
+    if(numEl)numEl.textContent="Cambia de lado ("+es.switchLeft+" s)";
+    if(barEl)barEl.style.width=Math.round((es.switchLeft/5)*100)+"%";
+    if(sideEl)sideEl.textContent="🔄 Preparando Lado 2 de 2…";
+  }else{
+    if(numEl)numEl.textContent=es.done?"✓ ¡Tiempo cumplido!":(es.left+" s");
+    if(barEl)barEl.style.width=Math.max(0,Math.round((es.left/es.total)*100))+"%";
+    if(sideEl&&es.perSide)sideEl.textContent="Lado "+es.side+" de 2";
+  }
+}
+
+function startGuidedExTimer(){
+  var es=ensureGuidedExState();
+  if(!es)return;
+  if(es.done){
+    es.left=es.total;
+    es.side=1;
+    es.switching=false;
+    es.done=false;
+  }
+  clearExTimer();
+  es.running=true;
+  guided.exTimer=setInterval(function(){
+    if(!guided.active||!guided.exState){clearExTimer();return;}
+    var cur=guided.exState;
+    if(cur.switching){
+      cur.switchLeft--;
+      if(cur.switchLeft<=0){
+        cur.switching=false;
+        cur.side=2;
+        cur.left=cur.total;
+        vibrateSideSwitch();
+        toast("▶️ ¡Comienza Lado 2!");
+        render();
+        return;
+      }
+      updateGuidedExTimerDom();
+      return;
+    }
+    cur.left--;
+    if(cur.left<=0){
+      if(cur.perSide&&cur.side===1){
+        cur.switching=true;
+        cur.switchLeft=5;
+        vibrateSideSwitch();
+        toast("🔄 ¡Cambio de lado en 5 s!");
+        render();
+        return;
+      }
+      clearExTimer();
+      cur.running=false;
+      cur.left=0;
+      cur.done=true;
+      vibrateFinish();
+      toast("⏱️ ¡Tiempo completado!");
+      render();
+      return;
+    }
+    updateGuidedExTimerDom();
+  },1000);
+  render();
+}
+
+function pauseGuidedExTimer(){
+  clearExTimer();
+  if(guided.exState)guided.exState.running=false;
+  render();
+}
+
+function resetGuidedExTimer(){
+  clearExTimer();
+  guided.exState=null;
+  ensureGuidedExState();
+  render();
+}
 
 function buildGuidedSteps(){
   var steps=[];
@@ -1163,30 +1518,32 @@ function buildGuidedSteps(){
     var md=MOON_DAYS[st.moonDay]||MOON_DAYS[0];
     md.ex.forEach(function(e,i){
       var key="m"+i;
+      var tm=parseTimedExercise(e.r);
       for(var s=1;s<=e.s;s++){
-        steps.push({type:"set",key:key,setNum:s,totalSets:e.s,block:"Moon Cycle",name:e.n,sub:"Ronda "+s+" de "+e.s+" · "+e.r,tip:e.t});
+        steps.push({type:"set",key:key,setNum:s,totalSets:e.s,block:"Moon Cycle",name:e.n,sub:"Ronda "+s+" de "+e.s+" · "+e.r,tip:e.t,timed:tm,isStrength:false});
       }
     });
   }else{
     var cur=getCurrentTimelineStep();
     if(cur.step.type==="rest"){
       cur.step.restPlan.items.forEach(function(item,i){
-        steps.push({type:"ck",key:"r"+i,block:cur.step.fullTitle,name:item[0],sub:item[1],tip:"Mantén un ritmo suave y respira profundo."});
+        steps.push({type:"ck",key:"r"+i,block:cur.step.fullTitle,name:item[0],sub:item[1],tip:"Mantén un ritmo suave y respira profundo.",timed:parseTimedExercise(item[1]),isStrength:false});
       });
       return steps;
     }
     var d=cur.step.dayObj;
     WARM.forEach(function(w,i){
-      steps.push({type:"ck",key:"w"+i,block:"Calentamiento",name:w[0],sub:w[1],tip:"Respira fluido y prepara tus articulaciones."});
+      steps.push({type:"ck",key:"w"+i,block:"Calentamiento",name:w[0],sub:w[1],tip:"Respira fluido y prepara tus articulaciones.",timed:parseTimedExercise(w[1]),isStrength:false});
     });
     d.ex.forEach(function(e,i){
       var key="e"+i;
+      var tm=parseTimedExercise(e.r);
       for(var s=1;s<=e.s;s++){
-        steps.push({type:"set",key:key,setNum:s,totalSets:e.s,block:cur.step.fullTitle,name:e.n,sub:"Serie "+s+" de "+e.s+" · "+e.r,tip:e.t});
+        steps.push({type:"set",key:key,setNum:s,totalSets:e.s,block:cur.step.fullTitle,name:e.n,sub:"Serie "+s+" de "+e.s+" · "+e.r,tip:e.t,timed:tm,isStrength:true});
       }
     });
     COOL.forEach(function(c,i){
-      steps.push({type:"ck",key:"c"+i,block:"Estiramiento",name:c[0],sub:c[1],tip:"Sostén sin dolor, soltando tensión al exhalar."});
+      steps.push({type:"ck",key:"c"+i,block:"Estiramiento",name:c[0],sub:c[1],tip:"Sostén sin dolor, soltando tensión al exhalar.",timed:parseTimedExercise(c[1]),isStrength:false});
     });
   }
   return steps;
@@ -1202,6 +1559,8 @@ function startGuided(){
   }
   guided.resting=false;
   clearInterval(guided.timer);
+  clearExTimer();
+  guided.exState=null;
   guided.active=true;
   render();
 }
@@ -1210,11 +1569,15 @@ function stopGuided(){
   guided.active=false;
   guided.resting=false;
   clearInterval(guided.timer);
+  clearExTimer();
+  guided.exState=null;
   render();
 }
 
 function startRest(sec){
   clearInterval(guided.timer);
+  clearExTimer();
+  guided.exState=null;
   guided.restTotal=sec||st.restPref||60;
   guided.restLeft=guided.restTotal;
   guided.resting=true;
@@ -1238,6 +1601,8 @@ function startRest(sec){
 function completeGuidedStep(){
   var stp=guided.steps[guided.idx];
   if(!stp)return;
+  clearExTimer();
+  guided.exState=null;
   st.sess.start=st.sess.start||Date.now();
   if(stp.type==="ck"){
     st.sess.checks[stp.key]=true;
@@ -1278,6 +1643,22 @@ async function refreshCloudToken(){
   }catch(e){return false;}
 }
 
+function mergeChallengeState(remoteCh){
+  var wk=getWeekKey();
+  var loc=(st.challenge&&st.challenge.week===wk)
+    ?st.challenge
+    :{week:wk,count:0,manual:0,claimed:false};
+  if(remoteCh&&remoteCh.week===wk){
+    var locManual=Number(loc.manual)||0;
+    var remManual=Number(remoteCh.manual)||0;
+    loc.manual=Math.max(locManual,remManual);
+    loc.claimed=!!(loc.claimed||remoteCh.claimed);
+    loc.count=Math.max(Number(loc.count)||0,Number(remoteCh.count)||0);
+  }
+  st.challenge=loc;
+  activeChallenge();
+}
+
 function mergeState(remote){
   if(!remote||typeof remote!=="object")return;
   function mergeBy(localArr,remArr,key){
@@ -1293,6 +1674,9 @@ function mergeState(remote){
   }
   if((remote.bestStreak||0)>(st.bestStreak||0))st.bestStreak=remote.bestStreak;
   if((remote.xpBonus||0)>(st.xpBonus||0))st.xpBonus=remote.xpBonus;
+  if(remote.exLoads&&typeof remote.exLoads==="object"){
+    st.exLoads=Object.assign({},remote.exLoads,st.exLoads);
+  }
 
   if((remote.updatedAt||0)>(st.updatedAt||0)){
     if(Array.isArray(remote.food))st.food=remote.food;
@@ -1301,12 +1685,12 @@ function mergeState(remote){
     if(typeof remote.timelineStep==="number")st.timelineStep=remote.timelineStep;
     if(remote.phaseProgress&&typeof remote.phaseProgress==="object")st.phaseProgress=remote.phaseProgress;
     if(remote.phaseGoals&&typeof remote.phaseGoals==="object")st.phaseGoals=Object.assign(st.phaseGoals,remote.phaseGoals);
+    if(remote.exLoads&&typeof remote.exLoads==="object")st.exLoads=Object.assign({},st.exLoads,remote.exLoads);
     if(typeof remote.moonMode==="boolean")st.moonMode=remote.moonMode;
     if(typeof remote.moonDay==="number")st.moonDay=remote.moonDay;
     if(remote.goal)st.goal=remote.goal;
     if(remote.notif)st.notif=Object.assign(st.notif,remote.notif);
-    if(remote.challenge)st.challenge=Object.assign(st.challenge,remote.challenge);
-    if(remote.sess)st.sess=Object.assign({checks:{},sets:{},start:null},remote.sess);
+    if(remote.sess)st.sess=Object.assign({checks:{},sets:{},loads:{},start:null},remote.sess);
     if(remote.apiKey){st.apiKey=remote.apiKey;aiEditing=false;}
     if(remote.model&&!isOldModel(remote.model))st.model=remote.model;
     st.updatedAt=remote.updatedAt;
@@ -1317,6 +1701,7 @@ function mergeState(remote){
       aiEditing=false;
     }
   }
+  mergeChallengeState(remote.challenge);
   syncTimelineFromLog(st.phase,false);
 }
 
@@ -1325,9 +1710,10 @@ async function cloudPush(silent){
   var ak=c.apiKey||window.CFG.key;
   var pid=c.projectId||window.CFG.proj;
   if(!ak||!pid||!c.uid||!c.idToken)return;
+  activeChallenge();
   var payload={
     phase:st.phase,day:st.day,timelineStep:st.timelineStep,phaseProgress:st.phaseProgress,
-    phaseGoals:st.phaseGoals,moonMode:st.moonMode,moonDay:st.moonDay,
+    phaseGoals:st.phaseGoals,exLoads:st.exLoads,moonMode:st.moonMode,moonDay:st.moonDay,
     sess:st.sess,food:st.food,favorites:st.favorites,log:st.log,meas:st.meas,goal:st.goal,
     bestStreak:st.bestStreak,challenge:st.challenge,xpBonus:st.xpBonus,
     notif:st.notif,apiKey:st.apiKey,model:st.model,updatedAt:st.updatedAt||Date.now()
@@ -1431,10 +1817,10 @@ function renderChallengeCard(){
     '<p style="margin:6px 0 4px"><b>'+esc(ch.title)+'</b></p>'+
     '<div class="pbar"><div style="width:'+pct+'%"></div></div>'+
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">'+
-      '<button class="alt" data-chadd="10">+10</button>'+
-      '<button class="alt" data-chadd="20">+20</button>'+
-      (done&&!ch.claimed?'<button class="main" id="claim_chal" style="flex:1;margin-top:0">Reclamar +150 XP 🏆</button>':
-       (ch.claimed?'<span class="note">✓ Reto semanal completado (+150 XP)</span>':'<span class="note">También suma automático al entrenar</span>'))+
+      '<button type="button" class="alt" data-chadd="10">+10</button>'+
+      '<button type="button" class="alt" data-chadd="20">+20</button>'+
+      (done&&!ch.claimed?'<button type="button" class="main" id="claim_chal" style="flex:1;margin-top:0">Reclamar +150 XP 🏆</button>':
+       (ch.claimed?'<span class="note">✓ Reto semanal completado (+150 XP)</span>':'<span class="note">Sincronizado con tus sesiones de la semana</span>'))+
     '</div>'+
   '</div>';
 }
@@ -1484,7 +1870,6 @@ function enhanceProgView(){
   var appEl=document.getElementById("app");
   if(!appEl)return;
 
-  /* 1. Eliminar tarjeta de avatar / silueta corporal */
   var cards=Array.prototype.slice.call(appEl.querySelectorAll(".card"));
   cards.forEach(function(card){
     if(card.classList.contains("gam-card"))return;
@@ -1505,7 +1890,6 @@ function enhanceProgView(){
     }
   });
 
-  /* 2. Convertir Sesiones en tarjeta desplegable al tocar */
   var headings=appEl.querySelectorAll("h2");
   var sesHeading=null;
   for(var i=0;i<headings.length;i++){
@@ -1596,7 +1980,6 @@ function enhanceSetView(){
   var appEl=document.getElementById("app");
   if(!appEl)return;
 
-  /* Eliminar la fila duplicada de "Registrar comida" dentro de la tarjeta Recordatorios de features.js */
   var cards=appEl.querySelectorAll(".card");
   cards.forEach(function(card){
     var hBold=card.querySelector("b");
@@ -1633,9 +2016,10 @@ function render(){
     }
     else html=vSet();
     $("#app").innerHTML=html;
+    save();
+    syncWakeLock();
     if(st.view==="prog")enhanceProgView();
     if(st.view==="set")enhanceSetView();
-    save();
     if(window.afterRender)window.afterRender();
   }catch(err){
     $("#app").innerHTML='<div class="card"><b>Error al mostrar vista:</b><p class="note">'+esc(err.message)+'</p></div>';
@@ -1652,12 +2036,13 @@ function vGuided(){
   var restBtns=[30,45,60,90].map(function(sec){
     return '<button class="chip '+((st.restPref||60)===sec?"on":"")+'" data-rpref="'+sec+'">'+sec+'s</button>';
   }).join("");
+  var wakeBadge='<span class="sync-pill" id="wake_pill" title="Pantalla activa" style="display:'+(wakeLockSentinel?"inline-block":"none")+'">☀️</span>';
 
   if(guided.resting){
     var rPct=Math.max(0,Math.round((guided.restLeft/guided.restTotal)*100));
     return '<div class="topbar">'+
       '<h1>Modo guiado</h1>'+
-      '<button class="alt" id="exit_guided">Ver lista</button>'+
+      '<div style="display:flex;gap:6px;align-items:center">'+wakeBadge+'<button class="alt" id="exit_guided">Ver lista</button></div>'+
     '</div>'+
     '<div class="card guided-box">'+
       '<span class="tag">Descanso entre series</span>'+
@@ -1672,9 +2057,36 @@ function vGuided(){
     '</div>';
   }
 
+  var loadCtrlHtml=(stp.isStrength&&!st.moonMode&&(st.phase||1)>=2)
+    ?'<div style="text-align:left;margin-top:8px">'+renderExLoadControl(stp.name,st.phase)+'</div>'
+    :"";
+
+  var exTimerHtml="";
+  var es=ensureGuidedExState();
+  if(es){
+    var tPct=es.switching?Math.round((es.switchLeft/5)*100):Math.max(0,Math.round((es.left/es.total)*100));
+    var bigTxt=es.switching?("Cambia de lado ("+es.switchLeft+" s)"):(es.done?"✓ ¡Tiempo cumplido!":(es.left+" s"));
+    var sideLbl=es.perSide?(es.switching?"🔄 Preparando Lado 2 de 2…":"Lado "+es.side+" de 2"):"Temporizador del ejercicio";
+    var playBtn=es.running
+      ?'<button type="button" class="alt" id="g_ex_pause">⏸️ Pausar</button>'
+      :'<button type="button" class="main '+(st.moonMode?"moon-main":"")+'" id="g_ex_start" style="width:auto;margin-top:0;padding:9px 16px">'+(es.done?"↻ Repetir":"▶️ Iniciar "+es.total+" s")+'</button>';
+    exTimerHtml='<div class="ex-timer-box '+(es.switching?"switching":"")+'">'+
+      '<div style="display:flex;justify-content:space-between;align-items:center">'+
+        '<span class="tag '+(es.switching?"pink":"")+'" id="g_ex_side">'+esc(sideLbl)+'</span>'+
+        '<span class="note">'+(es.perSide?"Con cambio de lado":"Cuenta regresiva")+'</span>'+
+      '</div>'+
+      '<div class="rest-clock" id="g_ex_num" style="font-size:2.2rem">'+bigTxt+'</div>'+
+      '<div class="pbar"><div id="g_ex_bar" style="width:'+tPct+'%"></div></div>'+
+      '<div style="display:flex;gap:8px;justify-content:center;margin-top:8px">'+
+        playBtn+
+        '<button type="button" class="alt" id="g_ex_reset">↻ Reiniciar</button>'+
+      '</div>'+
+    '</div>';
+  }
+
   return '<div class="topbar">'+
     '<h1>Modo guiado</h1>'+
-    '<button class="alt" id="exit_guided">Ver lista</button>'+
+    '<div style="display:flex;gap:6px;align-items:center">'+wakeBadge+'<button class="alt" id="exit_guided">Ver lista</button></div>'+
   '</div>'+
   '<div class="card guided-box">'+
     '<div style="display:flex;justify-content:space-between;align-items:center">'+
@@ -1684,6 +2096,8 @@ function vGuided(){
     '<div class="pbar"><div style="width:'+pct+'%"></div></div>'+
     '<h2 style="margin-top:8px">'+esc(stp.name)+'</h2>'+
     '<p style="font-size:1.1rem;margin:4px 0"><b>'+esc(stp.sub)+'</b></p>'+
+    exTimerHtml+
+    loadCtrlHtml+
     visHtml+
     '<div style="margin-top:10px">'+
       '<span class="note">Descanso al terminar serie:</span>'+
@@ -1703,6 +2117,7 @@ function renderExList(arr,prefix,isMoon){
     var isOpen=(st.openHowTo===key);
     var done=st.sess.sets[key]||0;
     var vis=isOpen?renderHowToBox(e.n,e.t):"";
+    var loadBox=isMoon?"":renderExLoadControl(e.n,st.phase);
     var setsHtml="";
     for(var k=0;k<e.s;k++){
       setsHtml+='<button type="button" class="set '+(isMoon?"moon-set":"")+' '+(k<done?"on":"")+'" data-set="'+key+'" data-k="'+(k+1)+'">'+(k+1)+'</button>';
@@ -1712,6 +2127,7 @@ function renderExList(arr,prefix,isMoon){
       '<span class="note">'+e.s+' '+(isMoon?"rondas":"series")+' × '+esc(e.r)+(e.t?" · "+esc(e.t):"")+'</span>'+
       '<div><button type="button" class="alt" data-howto="'+key+'" style="margin-top:6px">'+(isOpen?"Ocultar":"Ver cómo se hace")+'</button></div>'+
       vis+
+      loadBox+
       '<div class="sets">'+setsHtml+'</div>'+
     '</div></div>';
   }).join("");
@@ -1745,7 +2161,7 @@ function renderCollapsibleWorkoutCard(subtitle,innerHtml,isMoon){
   return '<div class="card collapsible">'+
     '<div class="collapse-head" data-toggle-trainlist="1">'+
       '<div style="min-width:0">'+
-        '<b>'+(isMoon?'🌙 Entrenamiento · Moon Cycle':'🏋️ Entrenamiento')+'</b>'+
+        '<b>'+(isMoon?'Entrenamiento · Moon Cycle':'Entrenamiento')+'</b>'+
         '<div class="note" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(subtitle)+'</div>'+
       '</div>'+
       '<span class="tag '+(isMoon?'pink':'')+'" style="flex:none">'+(workoutListExpanded?'▾ Ocultar':'▸ Ver lista')+'</span>'+
@@ -1758,6 +2174,7 @@ function vTrain(){
   var g=calcGamification();
   var syncBadge=(st.cloud&&st.cloud.uid)?'<span class="sync-pill">☁️</span>':"";
   var timerBadge=activeElapsedText();
+  var wakeBadge='<span class="sync-pill" id="wake_pill" title="Pantalla activa" style="display:'+(wakeLockSentinel?"inline-block":"none")+'">☀️</span>';
   var lvlBadge='<span class="sync-pill">Nv.'+g.level+' · 🔥'+g.curStreak+'</span>';
   var measAl=getWeeklyMeasurementAlert();
   var measPill=measAl.due?'<button type="button" class="sync-pill" id="go_meas_pill" style="border-color:var(--sageD);color:var(--sageD);font-weight:700;cursor:pointer">📏 Medidas</button>':"";
@@ -1768,6 +2185,7 @@ function vTrain(){
       lvlBadge+
       measPill+
       timerBadge+
+      wakeBadge+
       syncBadge+
       '<button class="moon-btn '+(st.moonMode?"on":"")+'" id="toggle_moon">🌙 Moon Cycle'+(st.moonMode?" · Activo":"")+'</button>'+
     '</div>'+
@@ -1881,7 +2299,8 @@ function vTrain(){
 }
 
 function dayTotals(){
-  var t=today();
+  var selD=getSelectedFoodDate();
+  var t=selD.toDateString();
   var it=st.food.filter(function(f){return new Date(f.time).toDateString()===t;});
   it.sort(function(a,b){
     var d=catOrderIndex(a.mealCat)-catOrderIndex(b.mealCat);
@@ -1893,11 +2312,38 @@ function dayTotals(){
     var cid=f.mealCat||"desayuno";
     byCat[cid]=(byCat[cid]||0)+(f.kcal||0);
   });
+
+  var daySums={};
+  for(var i=0;i<7;i++){
+    var wd=new Date(selD.getTime());
+    wd.setDate(wd.getDate()-i);
+    var dk=wd.toDateString();
+    var dayItems=st.food.filter(function(f){return new Date(f.time).toDateString()===dk;});
+    if(dayItems.length){
+      daySums[dk]={
+        kcal:dayItems.reduce(function(a,f){return a+(f.kcal||0);},0),
+        p:dayItems.reduce(function(a,f){return a+(f.protein||0);},0)
+      };
+    }
+  }
+  var activeDays=Object.keys(daySums);
+  var avgKcal=activeDays.length
+    ?Math.round(activeDays.reduce(function(a,k){return a+daySums[k].kcal;},0)/activeDays.length)
+    :0;
+  var avgProt=activeDays.length
+    ?round1(activeDays.reduce(function(a,k){return a+daySums[k].p;},0)/activeDays.length)
+    :0;
+
   return{
+    dateObj:selD,
+    dateKey:t,
     it:it,
     byCat:byCat,
     kcal:it.reduce(function(a,f){return a+f.kcal;},0),
-    p:it.reduce(function(a,f){return a+(f.protein||0);},0)
+    p:it.reduce(function(a,f){return a+(f.protein||0);},0),
+    weekDaysCount:activeDays.length,
+    weekAvgKcal:avgKcal,
+    weekAvgProt:avgProt
   };
 }
 
@@ -1958,6 +2404,7 @@ function renderFoodGoalsCard(T){
     :("¡Meta de proteína cumplida! 💪 ("+Math.round((curProt/targetProt)*100)+"%)");
 
   var phaseRangeLabel=pId===4?"~2,000–2,100 kcal":("~"+targetKcal.toLocaleString("es-MX")+" kcal");
+  var dayWord=foodDateOffset===0?"hoy":"ese día";
 
   var editArea="";
   if(editingFoodGoal){
@@ -1975,6 +2422,34 @@ function renderFoodGoalsCard(T){
     '</div>';
   }
 
+  var adviceHtml="";
+  if(mealAdvice.open&&mealAdvice.dateKey===T.dateKey&&mealAdvice.data){
+    var adv=mealAdvice.data;
+    var opts=(adv.options||[]).map(function(op,idx){
+      var cObj=getMealCatObj(op.mealCat||defaultMealCat());
+      return '<div class="advice-opt">'+
+        '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px">'+
+          '<b>'+(idx+1)+'. '+esc(op.name)+'</b>'+
+          '<span class="tag">'+Math.round(op.kcal||0)+' kcal · '+round1(op.protein||0)+'g P</span>'+
+        '</div>'+
+        '<p class="note" style="margin:4px 0 6px">'+esc(op.desc||"")+'</p>'+
+        '<button type="button" class="alt" data-addadvice="'+idx+'" style="padding:6px 10px;font-size:.84rem">+ Registrar en '+esc(cObj.name)+'</button>'+
+      '</div>';
+    }).join("");
+    adviceHtml='<div class="advice-card">'+
+      '<div class="card-head">'+
+        '<b>✨ Sugerencias ajustadas a tu meta</b>'+
+        '<button type="button" class="mini-btn" id="close_meal_advice" title="Cerrar">✕</button>'+
+      '</div>'+
+      '<p class="note" style="margin:4px 0">'+esc(adv.summary||"")+'</p>'+
+      opts+
+    '</div>';
+  }
+
+  var weekAvgLine=T.weekDaysCount>0
+    ?'<div class="note" style="margin-top:8px;padding-top:7px;border-top:1px dashed var(--line)">📊 <b>Promedio semanal ('+T.weekDaysCount+' día'+(T.weekDaysCount===1?"":"s")+'):</b> '+T.weekAvgKcal.toLocaleString("es-MX")+' kcal · '+T.weekAvgProt+' g proteína</div>'
+    :'';
+
   return '<div class="card">'+
     '<div class="card-head">'+
       '<div>'+
@@ -1989,7 +2464,7 @@ function renderFoodGoalsCard(T){
         '<span class="note">'+esc(phaseRangeLabel)+'</span>'+
       '</div>'+
       '<div class="pbar"><div class="'+(curKcal>targetKcal*1.08?"over-fill":"")+'" style="width:'+kcalPct+'%"></div></div>'+
-      '<span class="note">'+kcalSub+' · '+T.it.length+' registros hoy</span>'+
+      '<span class="note">'+kcalSub+' · '+T.it.length+' registros '+dayWord+'</span>'+
     '</div>'+
     '<div class="goal-row">'+
       '<div class="goal-head">'+
@@ -1999,6 +2474,11 @@ function renderFoodGoalsCard(T){
       '<div class="pbar"><div class="prot-fill" style="width:'+protPct+'%"></div></div>'+
       '<span class="note">'+protSub+'</span>'+
     '</div>'+
+    weekAvgLine+
+    '<button type="button" class="alt" id="ask_meal_advice" '+(mealAdvice.busy?"disabled":"")+' style="width:100%;margin-top:10px;font-weight:700">'+
+      (mealAdvice.busy?"Pensando 3 opciones exactas…":"✨ ¿Qué ceno / qué me falta hoy?")+
+    '</button>'+
+    adviceHtml+
     editArea+
   '</div>';
 }
@@ -2006,6 +2486,16 @@ function renderFoodGoalsCard(T){
 function vFood(){
   var T=dayTotals(),r=draft.res;
   var selCat=getMealCatObj(draft.cat);
+  var dayLabel=formatFoodDayLabel(foodDateOffset,T.dateObj);
+
+  var dayNavHtml='<div class="day-nav">'+
+    '<button type="button" class="day-nav-btn" id="fday_prev" title="Día anterior">◀</button>'+
+    '<div style="text-align:center">'+
+      '<b>📅 '+esc(dayLabel)+'</b>'+
+      (foodDateOffset<0?' <button type="button" class="p-chip on" id="fday_today" style="padding:2px 8px;font-size:.76rem;margin-left:4px">Hoy</button>':"")+
+    '</div>'+
+    '<button type="button" class="day-nav-btn" id="fday_next" '+(foodDateOffset>=0?"disabled":"")+' title="Día siguiente">▶</button>'+
+  '</div>';
 
   var tabsHtml='<div class="sub-tabs">'+
     '<button type="button" class="sub-tab '+(foodTab==="log"?"on":"")+'" data-ftab="log">🍽️ Registrar comida</button>'+
@@ -2036,7 +2526,7 @@ function vFood(){
         renderAiModBox("lookup",lookup)+
         (lr.notes?'<p class="note" style="margin-top:8px">'+esc(lr.notes)+'</p>':"")+
         '<div style="margin-top:10px">'+
-          '<label class="note">Si decides añadir esta porción, elige dónde:</label>'+
+          '<label class="note">Si decides añadir esta porción ('+esc(dayLabel)+'), elige dónde:</label>'+
           '<select id="lookup_cat_sel" style="margin-top:4px">'+catOpts+'</select>'+
         '</div>'+
         '<button class="main" id="add_from_lookup">+ Añadir '+lKcal+' kcal a '+esc(lCat.name)+'</button>'+
@@ -2046,7 +2536,7 @@ function vFood(){
 
     mainSectionHtml='<div class="card">'+
       '<b>🔍 Consultar calorías y porciones (antes de añadir)</b>'+
-      '<p class="note">Consulta cuántas calorías tiene un alimento o platillo y ajusta la porción para decidir cuánto comer, sin registrarlo todavía.</p>'+
+      '<p class="note">Consulta cuántas calorías tiene un alimento o platillo y ajusta la porción sin registrarlo todavía.</p>'+
       '<p><input type="file" id="lphoto" accept="image/*"></p>'+
       (lookup.img?'<img class="prev" src="'+lookup.img.url+'">':"")+
       '<p><textarea id="ltxt" rows="3" placeholder="Ej: 100 g de pechuga asada, 1 concha de vainilla, 1 taza de arroz...">'+(esc(lookup.text))+'</textarea></p>'+
@@ -2065,7 +2555,7 @@ function vFood(){
             '</div>'+
             '<span class="note">'+fc.ico+' '+Math.round(fav.kcal)+' kcal · '+(fav.protein||0)+'g P</span>'+
           '</div>'+
-          '<button class="alt" data-addfav="'+fav.id+'" style="margin-top:8px;padding:6px 8px;width:100%">+ Repetir hoy</button>'+
+          '<button class="alt" data-addfav="'+fav.id+'" style="margin-top:8px;padding:6px 8px;width:100%">+ Repetir</button>'+
         '</div>';
       }).join("");
       favsHtml='<div class="card"><b>⭐ Favoritas (1 toque en '+esc(selCat.name)+')</b><div class="fav-strip" style="margin-top:6px">'+cards+'</div></div>';
@@ -2097,7 +2587,7 @@ function vFood(){
         '<p style="margin-top:10px">Total a guardar: <input type="number" id="rk" value="'+dKcal+'" style="width:110px"> kcal</p>'+
         '<p class="note" id="d_live_macros">Proteína '+dProt+' g · Carbs '+dCarbs+' g · Grasa '+dFat+' g</p>'+
         '<p class="note">'+esc(r.notes||"")+'</p>'+
-        '<button class="main" id="savefood">Guardar en '+esc(selCat.name)+'</button>'+
+        '<button class="main" id="savefood">Guardar en '+esc(selCat.name)+(foodDateOffset<0?' ('+esc(dayLabel)+')':'')+'</button>'+
         '<button class="alt" id="savefood_fav" style="width:100%;margin-top:8px">⭐ Guardar y añadir a favoritas</button></div>';
     }
 
@@ -2105,10 +2595,10 @@ function vFood(){
       '<div class="card"><b>Registrar comida · Elige categoría</b>'+
         '<div style="margin-top:8px">'+catRowsHtml+'</div>'+
       '</div>'+
-      '<div class="card" id="food_form"><b>'+selCat.ico+' '+esc(selCat.name)+'</b>'+
+      '<div class="card" id="food_form"><b>'+selCat.ico+' '+esc(selCat.name)+'</b>'+(foodDateOffset<0?' <span class="tag">'+esc(dayLabel)+'</span>':'')+
       '<p><input type="file" id="photo" accept="image/*"></p>'+
       (draft.img?'<img class="prev" src="'+draft.img.url+'">':"")+
-      '<p><textarea id="ftxt" rows="3" placeholder="Ej: 2 tacos de pastor con piña, agua de jamaica">'+esc(draft.text)+'</textarea></p>'+
+      '<p><textarea id="ftxt" rows="3" placeholder="Ej: 2 tacos de pastor con piña, agua de jamaica (o sube foto)">'+esc(draft.text)+'</textarea></p>'+
       '<button class="main" id="estimate" '+(draft.busy?"disabled":"")+'>'+(draft.busy?"Calculando con Gemini…":"Estimar calorías con IA")+'</button></div>'+
       resHtml+
       favsHtml;
@@ -2179,15 +2669,17 @@ function vFood(){
       '<b style="white-space:nowrap">'+Math.round(f.kcal)+' kcal</b>'+
       rightControls+
     '</div>';
-  }).join(""):'<span class="note">Aún no registras nada hoy.</span>';
+  }).join(""):'<span class="note">Aún no registras nada '+(foodDateOffset===0?"hoy":"en este día")+'.</span>';
 
   var syncFoodBtn=(HB()&&T.it.length)?'<button class="alt" id="sync_food_hc" style="padding:5px 10px;font-size:.82rem">↻ Sincronizar con Samsung Health</button>':"";
+  var sectionTitle=foodDateOffset===0?"Hoy":formatFoodDayLabel(foodDateOffset,T.dateObj);
 
   return '<h1>Comida</h1>'+
+    dayNavHtml+
     renderFoodGoalsCard(T)+
     tabsHtml+
     mainSectionHtml+
-    '<div class="card-head" style="margin-top:1.2em"><h2 style="margin:0">Hoy</h2>'+syncFoodBtn+'</div><div class="card">'+listHtml+'</div>';
+    '<div class="card-head" style="margin-top:1.2em"><h2 style="margin:0">'+esc(sectionTitle)+'</h2>'+syncFoodBtn+'</div><div class="card">'+listHtml+'</div>';
 }
 
 function vSet(){
@@ -2361,6 +2853,69 @@ async function consultCalories(){
   lookup.busy=false;render();
 }
 
+async function askWhatToEatToday(){
+  if(!st.apiKey)return toast("Pon tu API key de Google AI Studio en Ajustes");
+  var T=dayTotals();
+  var pId=st.phase||1;
+  var pObj=PHASES.find(function(x){return x.id===pId;})||PHASES[0];
+  var goalObj=(st.phaseGoals&&st.phaseGoals[pId])||DEFAULT_PHASE_GOALS[pId];
+  var targetKcal=Number(goalObj.kcal)||1600;
+  var targetProt=Number(goalObj.protein)||110;
+  var remKcal=Math.round(targetKcal-T.kcal);
+  var remProt=round1(targetProt-T.p);
+  var h=new Date().getHours();
+  var momentLabel=h<12?"desayuno / mañana":(h<17?"almuerzo / tarde":"cena / noche");
+  var eatenList=T.it.length
+    ?T.it.map(function(f){return f.name+" ("+Math.round(f.kcal)+" kcal, "+round1(f.protein||0)+"g P)";}).join("; ")
+    :"ninguna comida registrada aún";
+
+  mealAdvice.busy=true;
+  mealAdvice.open=true;
+  mealAdvice.dateKey=T.dateKey;
+  render();
+
+  var prompt="Eres una nutrióloga deportiva práctica en México.\n"+
+    "Fase actual: "+pObj.name+(st.moonMode?" (Moon Cycle)":"")+".\n"+
+    "Meta diaria: "+targetKcal+" kcal y "+targetProt+" g de proteína.\n"+
+    "Consumido en este día ("+formatFoodDayLabel(foodDateOffset,T.dateObj)+"): "+Math.round(T.kcal)+" kcal y "+round1(T.p)+" g de proteína.\n"+
+    "Restante para cumplir la meta: "+(remKcal>0?remKcal+" kcal":"0 kcal (ya alcanzó/superó calorías)")+" y "+(remProt>0?remProt+" g de proteína":"0 g de proteína (meta cumplida)")+".\n"+
+    "Comidas ya registradas hoy: "+eatenList+".\n"+
+    "Momento actual: "+momentLabel+".\n"+
+    "Sugiere 3 opciones rápidas, realistas y fáciles de preparar en casa en México que se ajusten lo más exacto posible a las calorías y proteína restantes (si ya cumplió metas, sugiere opciones muy ligeras o altas en proteína magra).\n"+
+    "Responde SOLO con JSON válido: {\"summary\":string breve de 1 frase con el diagnóstico de lo que falta,\"options\":[{\"name\":string,\"desc\":string con ingredientes y cantidades exactas,\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"mealCat\":\"desayuno\"|\"boc_manana\"|\"almuerzo\"|\"boc_tarde\"|\"cena\"|\"boc_noche\"}]}.";
+
+  try{
+    var res=await runGeminiQuery([{text:prompt}]);
+    mealAdvice.data=res;
+  }catch(e){
+    mealAdvice.open=false;
+    toast("Error IA: "+e.message);
+  }
+  mealAdvice.busy=false;
+  render();
+}
+
+async function addSuggestedMeal(optIdx){
+  if(!mealAdvice.data||!Array.isArray(mealAdvice.data.options))return;
+  var op=mealAdvice.data.options[optIdx];
+  if(!op)return;
+  var catObj=getMealCatObj(op.mealCat||defaultMealCat());
+  var item={
+    name:String(op.name||"Opción sugerida"),
+    kcal:Math.max(0,Math.round(Number(op.kcal)||0)),
+    protein:Math.max(0,round1(op.protein)),
+    carbs:Math.max(0,round1(op.carbs)),
+    fat:Math.max(0,round1(op.fat)),
+    mealCat:catObj.id,
+    mealCategory:catObj.name,
+    mealType:catObj.hcType,
+    time:selectedDayTimestamp(catObj.id)
+  };
+  var msg=await logFoodItem(item,catObj.name);
+  toast("✨ "+msg,msg.indexOf("Error HC")!==-1?8000:4200);
+  render();
+}
+
 async function aiModifyResult(mode){
   var obj=mode==="lookup"?lookup:draft;
   var r=obj.res;
@@ -2403,7 +2958,7 @@ async function aiModifyEditedFood(){
   editDraft.busy=true;render();
   var prompt="Comida registrada actualmente: "+editDraft.name+" ("+Math.round(editDraft.kcal)+" kcal, "+round1(editDraft.protein)+"g proteína, "+round1(editDraft.carbs)+"g carbohidratos, "+round1(editDraft.fat)+"g grasa).\n"+
     "Modificación solicitada: "+mod+"\n"+
-    "Recalcula el nombre actualizado de la comida y los nuevos totales de calorías y macronutrientes sumando o restando el ingrediente indicado (en México asume porción estándar si no se especifica cantidad, por ejemplo 1 cucharada para chía o semillas). Responde SOLO con un JSON válido: {\"name\":string corto actualizado,\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"notes\":string breve explicando qué se sumó o restó}.";
+    "Recalcula el nombre actualizado de la comida y los nuevos totales de calorías y macronutrientes sumando o restando el ingrediente indicado (en México asume porción estándar si no se especifica cantidad, por ejemplo 1 cucharada para chía o semillas). Responde SOLO con JSON válido: {\"name\":string corto actualizado,\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"notes\":string breve explicando qué se sumó o restó}.";
   try{
     var res=await runGeminiQuery([{text:prompt}]);
     editDraft.name=(res.name||editDraft.name).trim();
@@ -2469,10 +3024,10 @@ async function syncTodayFoodToHc(){
     try{st.hc=await h.status();}catch(e){}
   }
   if(!st.hc.granted)return toast("Activa los permisos en Ajustes primero");
-  var t=today();
+  var t=getSelectedFoodDate().toDateString();
   var items=st.food.filter(function(f){return new Date(f.time).toDateString()===t&&!f.hcSynced;});
   if(!items.length)items=st.food.filter(function(f){return new Date(f.time).toDateString()===t;});
-  if(!items.length)return toast("No hay comidas registradas hoy");
+  if(!items.length)return toast("No hay comidas registradas en este día");
   var okCount=0,lastErr="";
   for(var i=0;i<items.length;i++){
     try{
@@ -2521,7 +3076,7 @@ async function saveFood(alsoFav){
     mealCat:catObj.id,
     mealCategory:catObj.name,
     mealType:catObj.hcType,
-    time:uniqueFoodTime()
+    time:selectedDayTimestamp(catObj.id)
   };
   if(alsoFav)addFavoriteObj(item);
   var msg=await logFoodItem(item,catObj.name);
@@ -2550,7 +3105,7 @@ async function addFromLookup(){
     mealCat:catObj.id,
     mealCategory:catObj.name,
     mealType:catObj.hcType,
-    time:uniqueFoodTime()
+    time:selectedDayTimestamp(catObj.id)
   };
   var msg=await logFoodItem(item,catObj.name);
   lookup={cat:catObj.id,img:null,text:"",res:null,mult:1,modText:"",busy:false,modBusy:false};
@@ -2571,7 +3126,7 @@ async function repeatFavorite(favId){
     mealCat:catObj.id,
     mealCategory:catObj.name,
     mealType:catObj.hcType,
-    time:uniqueFoodTime()
+    time:selectedDayTimestamp(catObj.id)
   };
   var msg=await logFoodItem(item,catObj.name);
   toast("⭐ "+msg,msg.indexOf("Error HC")!==-1?8000:4200);render();
@@ -2631,6 +3186,7 @@ function saveEditedLog(){
   st.log.sort(function(a,b){return a.start-b.start;});
   editingLogIdx=null;
   logEditDraft=null;
+  activeChallenge();
   syncTimelineFromLog(st.phase,false);
   toast("Sesión actualizada ✓");
   render();
@@ -2642,6 +3198,7 @@ function deleteLogItem(idx){
   confirmDelLogIdx=null;
   editingLogIdx=null;
   logEditDraft=null;
+  activeChallenge();
   syncTimelineFromLog(st.phase,false);
   toast("Sesión eliminada ✓");
   render();
@@ -2665,33 +3222,34 @@ async function finish(){
   var appMins=Math.max(1,Math.round((endNow-st.sess.start)/60000));
   function getM(n){return(typeof info==="function")?info(n).m:[];}
 
-  var ch=activeChallenge();
-  var addedCh=0;
+  var prevChCount=activeChallenge().count;
   var curTl=getCurrentTimelineStep();
   var activeList=st.moonMode?(MOON_DAYS[st.moonDay]||MOON_DAYS[0]).ex:(curTl.step.dayObj?curTl.step.dayObj.ex:[]);
   var pref=st.moonMode?"m":"e";
+  var doneExercises=[];
+  var sessionLoads={};
   activeList.forEach(function(ex,i){
     var setsDone=st.sess.sets[pref+i]||0;
-    if(setsDone>0&&ex.n.toLowerCase().indexOf(ch.match)!==-1){
-      var num=parseInt(ex.r,10)||12;
-      addedCh+=setsDone*num;
+    var ld=getCurrentExLoad(ex.n).trim();
+    if(ld){
+      st.exLoads[exLoadKey(ex.n)]=ld;
+      sessionLoads[exLoadKey(ex.n)]=ld;
+    }
+    if(setsDone>0){
+      doneExercises.push({n:ex.n,sets:setsDone,r:ex.r,load:ld||""});
     }
   });
-  if(addedCh>0){
-    st.challenge.count=(st.challenge.count||0)+addedCh;
-    msg+=" · 🎯 +"+addedCh+" al reto";
-  }
 
   if(st.moonMode){
     var md=MOON_DAYS[st.moonDay]||MOON_DAYS[0];
     var mMus=[].concat.apply([],md.ex.map(function(e){return getM(e.n);}));
-    s={title:"🌙 Moon Cycle · "+md.n,start:st.sess.start,end:endNow,durationMin:appMins,moon:true,muscles:Array.from(new Set(mMus))};
+    s={title:"🌙 Moon Cycle · "+md.n,start:st.sess.start,end:endNow,durationMin:appMins,moon:true,exercises:doneExercises,muscles:Array.from(new Set(mMus))};
     if(st.moonDay<MOON_DAYS.length-1)st.moonDay++;else st.moonDay=0;
   }else{
     var p=PHASES.find(function(x){return x.id===st.phase;})||PHASES[0];
     var d=curTl.step.dayObj||p.days[0];
     var dMus=[].concat.apply([],d.ex.map(function(e){return getM(e.n);}));
-    s={title:p.name+" · "+curTl.step.fullTitle,start:st.sess.start,end:endNow,durationMin:appMins,muscles:Array.from(new Set(dMus))};
+    s={title:p.name+" · "+curTl.step.fullTitle,start:st.sess.start,end:endNow,durationMin:appMins,exercises:doneExercises,loads:sessionLoads,muscles:Array.from(new Set(dMus))};
     curTl.ps.completed[curTl.step.idx]=true;
     var nextIdx=curTl.step.idx+1;
     if(nextIdx>=curTl.tl.length){
@@ -2724,11 +3282,17 @@ async function finish(){
     }
   }
   st.log.push(s);
+  var newChCount=activeChallenge().count;
+  if(newChCount>prevChCount){
+    msg+=" · 🎯 +"+(newChCount-prevChCount)+" al reto";
+  }
   calcGamification();
-  st.sess={checks:{},sets:{},start:null};
+  st.sess={checks:{},sets:{},loads:{},start:null};
   guided.active=false;
   guided.resting=false;
   clearInterval(guided.timer);
+  clearExTimer();
+  guided.exState=null;
   vibrateFinish();
   toast(msg);render();
 }
@@ -2777,7 +3341,7 @@ document.addEventListener("click",async function(e){
   var t=e.target.closest("button");if(!t)return;
   if(t.dataset.v){
     if(st.view==="set"&&st.apiKey)aiEditing=false;
-    if(t.dataset.v!=="train"&&guided.active){guided.active=false;clearInterval(guided.timer);}
+    if(t.dataset.v!=="train"&&guided.active){guided.active=false;clearInterval(guided.timer);clearExTimer();}
     st.view=t.dataset.v;
     editingFoodTime=null;
     editDraft=null;
@@ -2789,6 +3353,35 @@ document.addEventListener("click",async function(e){
     render();
     if(st.view==="set")hcStatus();
   }
+  else if(t.dataset.qload){
+    var qk=t.dataset.qload;
+    var qv=t.dataset.qval||"";
+    st.sess.loads[qk]=qv;
+    st.exLoads[qk]=qv;
+    st.sess.start=st.sess.start||Date.now();
+    render();
+  }
+  else if(t.id==="fday_prev"){
+    foodDateOffset--;
+    editingFoodTime=null;editDraft=null;confirmDelTime=null;
+    render();
+  }
+  else if(t.id==="fday_next"&&foodDateOffset<0){
+    foodDateOffset++;
+    editingFoodTime=null;editDraft=null;confirmDelTime=null;
+    render();
+  }
+  else if(t.id==="fday_today"){
+    foodDateOffset=0;
+    editingFoodTime=null;editDraft=null;confirmDelTime=null;
+    render();
+  }
+  else if(t.id==="ask_meal_advice")askWhatToEatToday();
+  else if(t.id==="close_meal_advice"){mealAdvice.open=false;render();}
+  else if(t.dataset.addadvice!==undefined)addSuggestedMeal(+t.dataset.addadvice);
+  else if(t.id==="g_ex_start")startGuidedExTimer();
+  else if(t.id==="g_ex_pause")pauseGuidedExTimer();
+  else if(t.id==="g_ex_reset")resetGuidedExTimer();
   else if(t.id==="go_meas_form"||t.id==="go_meas_pill"){
     st.view="prog";
     render();
@@ -2921,12 +3514,25 @@ document.addEventListener("click",async function(e){
   else if(t.id==="start_guided")startGuided();
   else if(t.id==="exit_guided")stopGuided();
   else if(t.id==="g_done")completeGuidedStep();
-  else if(t.id==="g_prev"){if(guided.idx>0){guided.idx--;guided.resting=false;clearInterval(guided.timer);render();}}
+  else if(t.id==="g_prev"){if(guided.idx>0){guided.idx--;guided.resting=false;clearInterval(guided.timer);clearExTimer();guided.exState=null;render();}}
   else if(t.id==="rest_plus"){guided.restLeft+=15;guided.restTotal+=15;render();}
   else if(t.id==="rest_skip"){guided.resting=false;clearInterval(guided.timer);render();}
   else if(t.dataset.rpref){st.restPref=+t.dataset.rpref;render();}
-  else if(t.dataset.chadd){activeChallenge();st.challenge.count=(st.challenge.count||0)+(+t.dataset.chadd);render();}
-  else if(t.id==="claim_chal"){st.challenge.claimed=true;st.xpBonus=(st.xpBonus||0)+150;toast("¡Reto completado! +150 XP 🏆");render();}
+  else if(t.dataset.chadd){
+    activeChallenge();
+    st.challenge.manual=(st.challenge.manual||0)+(+t.dataset.chadd);
+    activeChallenge();
+    render();
+    if(st.cloud&&st.cloud.uid&&st.cloud.idToken)cloudPush(true);
+  }
+  else if(t.id==="claim_chal"){
+    activeChallenge();
+    st.challenge.claimed=true;
+    st.xpBonus=(st.xpBonus||0)+150;
+    toast("¡Reto completado! +150 XP 🏆");
+    render();
+    if(st.cloud&&st.cloud.uid&&st.cloud.idToken)cloudPush(true);
+  }
   else if(t.dataset.addfav)repeatFavorite(t.dataset.addfav);
   else if(t.dataset.delfav){
     st.favorites=st.favorites.filter(function(f){return String(f.id)!==String(t.dataset.delfav);});
@@ -2949,13 +3555,13 @@ document.addEventListener("click",async function(e){
   else if(t.id==="sync_food_hc")syncTodayFoodToHc();
   else if(t.id==="edit_ai"){aiEditing=true;render();}
   else if(t.id==="save_ai"||t.id==="lock_ai"){lockAiSettings();}
-  else if(t.id==="toggle_moon"||t.id==="exit_moon"){st.moonMode=!st.moonMode;st.sess={checks:{},sets:{},start:null};st.openHowTo=null;render();}
-  else if(t.dataset.mday!==undefined){st.moonDay=+t.dataset.mday;st.sess={checks:{},sets:{},start:null};st.openHowTo=null;render();}
+  else if(t.id==="toggle_moon"||t.id==="exit_moon"){st.moonMode=!st.moonMode;st.sess={checks:{},sets:{},loads:{},start:null};st.openHowTo=null;render();}
+  else if(t.dataset.mday!==undefined){st.moonDay=+t.dataset.mday;st.sess={checks:{},sets:{},loads:{},start:null};st.openHowTo=null;render();}
   else if(t.dataset.ph){
     st.phase=+t.dataset.ph;
     tlEditing=false;
     getCurrentTimelineStep();
-    st.sess={checks:{},sets:{},start:null};
+    st.sess={checks:{},sets:{},loads:{},start:null};
     st.openHowTo=null;
     render();
   }
@@ -2989,6 +3595,16 @@ document.addEventListener("change",async function(e){
 });
 document.addEventListener("input",function(e){
   var t=e.target;
+  if(t.dataset.exload){
+    var ek=t.dataset.exload;
+    var val=t.value;
+    st.sess.loads[ek]=val;
+    if(val.trim())st.exLoads[ek]=val.trim();
+    st.sess.start=st.sess.start||Date.now();
+    save();
+    syncWakeLock();
+    return;
+  }
   if(t.id==="ftxt")draft.text=t.value;
   else if(t.id==="ltxt")lookup.text=t.value;
   else if(t.id==="d_mod_txt")draft.modText=t.value;
@@ -3022,7 +3638,12 @@ document.addEventListener("input",function(e){
     if(btnEl)btnEl.textContent="+ Añadir "+lKcal+" kcal a "+getMealCatObj(lookup.cat).name;
   }
 });
-document.addEventListener("visibilitychange",function(){if(!document.hidden&&st.cloud&&st.cloud.uid)cloudPull(true);});
+document.addEventListener("visibilitychange",function(){
+  if(!document.hidden){
+    syncWakeLock();
+    if(st.cloud&&st.cloud.uid)cloudPull(true);
+  }
+});
 setInterval(function(){
   var lt=document.getElementById("live_timer");
   if(lt&&st.sess&&st.sess.start){
