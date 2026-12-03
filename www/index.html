@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="es">
 <head>
@@ -22,12 +21,12 @@
   box-sizing:border-box;
   -webkit-tap-highlight-color:transparent;
 }
-button,.chip,.meal-row,.set,.fav-chip,.sub-tab,.tl-step{
+button,.chip,.meal-row,.set,.fav-chip,.sub-tab,.tl-step,.collapse-head{
   user-select:none;
   -webkit-user-select:none;
   outline:none;
 }
-button:active,.chip:active,.meal-row:active,.set:active,.sub-tab:active,.tl-step:active{
+button:active,.chip:active,.meal-row:active,.set:active,.sub-tab:active,.tl-step:active,.collapse-head:active{
   opacity:.82;
 }
 html,body{margin:0}
@@ -56,6 +55,14 @@ h2{font-size:1.15rem;margin-top:1.2em}
 .moon-btn.on{background:var(--sakura);color:#2b1920;border-color:var(--sakuraD)}
 .moon-card{border-color:var(--sakura);background:linear-gradient(180deg,var(--card),rgba(232,184,196,.16))}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
+.card.collapsible{padding:0;overflow:hidden}
+.collapse-head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:13px 12px;cursor:pointer;
+}
+.collapse-body{
+  padding:4px 12px 12px;border-top:1px dashed var(--line);
+}
 .quote-box{
   margin-top:8px;padding:8px 11px;border-left:3px solid var(--sageD);
   background:var(--bg);border-radius:0 10px 10px 0;font-style:italic;font-size:.9rem;color:var(--ink);
@@ -1076,6 +1083,8 @@ var MOON_DAYS=[
 function $(s){return document.querySelector(s);}
 var foodTab="log";
 var editingFoodGoal=false;
+var workoutListExpanded=false;
+var sessionsExpanded=false;
 var draft={cat:defaultMealCat(),img:null,text:"",res:null,mult:1,modText:"",busy:false,modBusy:false};
 var lookup={cat:defaultMealCat(),img:null,text:"",res:null,mult:1,modText:"",busy:false,modBusy:false};
 var editingFoodTime=null;
@@ -1455,7 +1464,7 @@ function renderGamificationProg(){
 
   return '<h1>Progreso</h1>'+
     renderWeeklyMeasBanner()+
-    '<div class="card">'+
+    '<div class="card gam-card">'+
       '<div class="card-head">'+
         '<div><b>Nivel '+g.level+' · '+esc(g.lvlTitle)+'</b><br><span class="note">'+g.xp+' XP · Racha máx: '+g.bestStreak+' · '+g.totalSessions+' sesiones</span></div>'+
         '<span class="tag">🔥 Racha: '+g.curStreak+'</span>'+
@@ -1464,15 +1473,40 @@ function renderGamificationProg(){
       '<span class="note">'+g.xpInLevel+' / 250 XP para Nivel '+(g.level+1)+'</span>'+
     '</div>'+
     renderChallengeCard()+
-    '<div class="card">'+
+    '<div class="card gam-card">'+
       '<b>🏅 Logros e insignias</b>'+
       '<div class="badge-grid">'+badgesHtml+'</div>'+
     '</div>';
 }
 
-function enhanceSessionsCard(){
+function enhanceProgView(){
   if(st.view!=="prog")return;
-  var headings=document.querySelectorAll("#app h2");
+  var appEl=document.getElementById("app");
+  if(!appEl)return;
+
+  /* 1. Eliminar tarjeta de avatar / silueta corporal */
+  var cards=Array.prototype.slice.call(appEl.querySelectorAll(".card"));
+  cards.forEach(function(card){
+    if(card.classList.contains("gam-card"))return;
+    var txt=(card.textContent||"").toLowerCase();
+    var hasSvg=!!card.querySelector("svg");
+    var hasInput=!!card.querySelector("input");
+    var isWeightOrMeas=(txt.indexOf("peso")!==-1||txt.indexOf("medidas")!==-1||txt.indexOf("cintura")!==-1||txt.indexOf("cadera")!==-1||txt.indexOf("meta")!==-1);
+    var isAvatar=(txt.indexOf("avatar")!==-1||txt.indexOf("mapa muscular")!==-1||txt.indexOf("músculos trabajados")!==-1||(hasSvg&&!hasInput&&!isWeightOrMeas));
+    if(isAvatar){
+      var prev=card.previousElementSibling;
+      if(prev&&prev.tagName==="H2"){
+        var hTxt=(prev.textContent||"").toLowerCase();
+        if(hTxt.indexOf("avatar")!==-1||hTxt.indexOf("múscul")!==-1||hTxt.indexOf("cuerpo")!==-1||hTxt.indexOf("mapa")!==-1){
+          prev.remove();
+        }
+      }
+      card.remove();
+    }
+  });
+
+  /* 2. Convertir Sesiones en tarjeta desplegable al tocar */
+  var headings=appEl.querySelectorAll("h2");
   var sesHeading=null;
   for(var i=0;i<headings.length;i++){
     if(headings[i].textContent.trim().toLowerCase().indexOf("sesiones")===0){
@@ -1483,6 +1517,31 @@ function enhanceSessionsCard(){
   if(!sesHeading)return;
   var card=sesHeading.nextElementSibling;
   if(!card||!card.classList.contains("card"))return;
+
+  var origInner=card.innerHTML;
+  var lastSessNote="";
+  if(st.log.length>0){
+    var lastS=st.log[st.log.length-1];
+    lastSessNote="Última: "+esc(lastS.title)+" ("+new Date(lastS.start).toLocaleDateString("es-MX",{day:"numeric",month:"short"})+")";
+  }else{
+    lastSessNote="Toca para ver tu historial de entrenamientos";
+  }
+
+  card.classList.add("collapsible");
+  card.innerHTML=
+    '<div class="collapse-head" data-toggle-sessions="1">'+
+      '<div style="min-width:0">'+
+        '<b>📋 Sesiones</b> <span class="tag">'+st.log.length+'</span>'+
+        '<div class="note" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+lastSessNote+'</div>'+
+      '</div>'+
+      '<span class="tag" style="flex:none">'+(sessionsExpanded?"▾ Ocultar":"▸ Ver")+'</span>'+
+    '</div>'+
+    '<div class="collapse-body" style="display:'+(sessionsExpanded?"block":"none")+'">'+origInner+'</div>';
+
+  sesHeading.remove();
+
+  var bodyEl=card.querySelector(".collapse-body");
+  if(!bodyEl)return;
 
   if(editingLogIdx!==null&&logEditDraft&&st.log[editingLogIdx]){
     var editBox=document.createElement("div");
@@ -1502,10 +1561,10 @@ function enhanceSessionsCard(){
         '<button type="button" class="main" id="save_log_edit" style="flex:1;margin-top:0;padding:10px">Guardar cambios</button>'+
         '<button type="button" class="alt" id="cancel_log_edit">Cancelar</button>'+
       '</div>';
-    card.insertBefore(editBox,card.firstChild);
+    bodyEl.insertBefore(editBox,bodyEl.firstChild);
   }
 
-  var rows=card.querySelectorAll(".row");
+  var rows=bodyEl.querySelectorAll(".row");
   var totalLogs=st.log.length;
   rows.forEach(function(row,rIdx){
     var bEl=row.querySelector("b");
@@ -1532,6 +1591,32 @@ function enhanceSessionsCard(){
   });
 }
 
+function enhanceSetView(){
+  if(st.view!=="set")return;
+  var appEl=document.getElementById("app");
+  if(!appEl)return;
+
+  /* Eliminar la fila duplicada de "Registrar comida" dentro de la tarjeta Recordatorios de features.js */
+  var cards=appEl.querySelectorAll(".card");
+  cards.forEach(function(card){
+    var hBold=card.querySelector("b");
+    if(!hBold||hBold.textContent.trim()!=="Recordatorios")return;
+
+    var labels=card.querySelectorAll("label, p, div");
+    labels.forEach(function(el){
+      if(el.children.length>3)return;
+      var t=(el.textContent||"").trim();
+      if(t.indexOf("Registrar comida")===0&&t.length<35){
+        var nxt=el.nextElementSibling;
+        if(nxt&&(nxt.tagName==="SELECT"||nxt.querySelector("select"))){
+          nxt.remove();
+        }
+        el.remove();
+      }
+    });
+  });
+}
+
 function render(){
   try{
     applyPhaseTheme();
@@ -1548,7 +1633,8 @@ function render(){
     }
     else html=vSet();
     $("#app").innerHTML=html;
-    if(st.view==="prog")enhanceSessionsCard();
+    if(st.view==="prog")enhanceProgView();
+    if(st.view==="set")enhanceSetView();
     save();
     if(window.afterRender)window.afterRender();
   }catch(err){
@@ -1655,6 +1741,19 @@ function activeElapsedText(){
   return '<span class="sync-pill" id="live_timer">⏱️ '+mins+' min</span>';
 }
 
+function renderCollapsibleWorkoutCard(subtitle,innerHtml,isMoon){
+  return '<div class="card collapsible">'+
+    '<div class="collapse-head" data-toggle-trainlist="1">'+
+      '<div style="min-width:0">'+
+        '<b>'+(isMoon?'🌙 Entrenamiento · Moon Cycle':'🏋️ Entrenamiento')+'</b>'+
+        '<div class="note" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(subtitle)+'</div>'+
+      '</div>'+
+      '<span class="tag '+(isMoon?'pink':'')+'" style="flex:none">'+(workoutListExpanded?'▾ Ocultar':'▸ Ver lista')+'</span>'+
+    '</div>'+
+    (workoutListExpanded?'<div class="collapse-body">'+innerHtml+'</div>':'')+
+  '</div>';
+}
+
 function vTrain(){
   var g=calcGamification();
   var syncBadge=(st.cloud&&st.cloud.uid)?'<span class="sync-pill">☁️</span>':"";
@@ -1680,6 +1779,13 @@ function vTrain(){
     var mChips=MOON_DAYS.map(function(x,i){
       return '<button class="chip moon-chip '+(i===st.moonDay?"on":"")+'" data-mday="'+i+'">'+esc(x.n)+'</button>';
     }).join("");
+    var moonInner=
+      '<div class="chips" style="margin-top:6px">'+mChips+'</div>'+
+      '<h3 style="margin-top:8px">'+esc(md.n)+'</h3>'+
+      renderExList(md.ex,"m",true)+
+      '<button class="main moon-main" id="finish">Terminar y guardar sesión Moon Cycle</button>'+
+      '<p class="note">Al terminar sincroniza pulsaciones y duración de tu Galaxy Watch 7. Sesiones guardadas: '+st.log.length+'</p>';
+
     return header+
       '<div class="card moon-card">'+
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">'+
@@ -1691,11 +1797,7 @@ function vTrain(){
         '<div class="quote-box" style="border-color:var(--sakuraD)">“'+esc(mTh.quote)+'”</div>'+
         '<button class="main moon-main" id="start_guided">Iniciar modo guiado paso a paso</button>'+
       '</div>'+
-      '<div class="chips">'+mChips+'</div>'+
-      '<h2>'+esc(md.n)+'</h2>'+
-      '<div class="card">'+renderExList(md.ex,"m",true)+'</div>'+
-      '<button class="main moon-main" id="finish">Terminar y guardar sesión Moon Cycle</button>'+
-      '<p class="note">Al terminar sincroniza pulsaciones y duración de tu Galaxy Watch 7. Sesiones guardadas: '+st.log.length+'</p>';
+      renderCollapsibleWorkoutCard(md.n+" · Toca para ver ejercicios",moonInner,true);
   }
 
   var p=PHASES.find(function(x){return x.id===st.phase;})||PHASES[0];
@@ -1743,18 +1845,18 @@ function vTrain(){
 
   var bodyListHtml="";
   if(isRest){
-    bodyListHtml='<h2>'+esc(step.fullTitle)+'</h2>'+
-      '<div class="card">'+
-        '<p class="note" style="margin-top:0">Actividades sugeridas para hoy (opcionales):</p>'+
-        renderPrepList(step.restPlan.items,"r")+
-      '</div>'+
+    bodyListHtml=
+      '<h3 style="margin-top:8px">'+esc(step.fullTitle)+'</h3>'+
+      '<p class="note" style="margin-top:0">Actividades sugeridas para hoy (opcionales):</p>'+
+      renderPrepList(step.restPlan.items,"r")+
       '<button class="main" id="complete_rest">Completar descanso y pasar al Día '+(step.dayNum+1)+' ✓</button>'+
       '<p class="note">Si prefieres entrenar hoy, toca “Saltar descanso activo” arriba o elige otro círculo en la línea del tiempo.</p>';
   }else{
     var d=step.dayObj;
-    bodyListHtml='<h2>Calentamiento (6 min)</h2><div class="card">'+renderPrepList(WARM,"w")+'</div>'+
-      '<h2>'+esc(step.fullTitle)+'</h2><div class="card">'+renderExList(d.ex,"e",false)+'</div>'+
-      '<h2>Estiramiento (6 min)</h2><div class="card">'+renderPrepList(COOL,"c")+'</div>'+
+    bodyListHtml=
+      '<h3 style="margin-top:8px">Calentamiento (6 min)</h3>'+renderPrepList(WARM,"w")+
+      '<h3 style="margin-top:14px">'+esc(step.fullTitle)+'</h3>'+renderExList(d.ex,"e",false)+
+      '<h3 style="margin-top:14px">Estiramiento (6 min)</h3>'+renderPrepList(COOL,"c")+
       '<button class="main" id="finish">Terminar y guardar sesión</button>'+
       '<p class="note">Se guarda en tu historial, avanza tu línea del tiempo y sincroniza con Galaxy Watch 7 / Samsung Health. Sesiones guardadas: '+st.log.length+'</p>';
   }
@@ -1775,7 +1877,7 @@ function vTrain(){
       tlEditBarHtml+
     '</div>'+
     renderChallengeCard()+
-    bodyListHtml;
+    renderCollapsibleWorkoutCard(step.fullTitle+" · Modo lista",bodyListHtml,false);
 }
 
 function dayTotals(){
@@ -1999,7 +2101,7 @@ function vFood(){
         '<button class="alt" id="savefood_fav" style="width:100%;margin-top:8px">⭐ Guardar y añadir a favoritas</button></div>';
     }
 
-    mainSectionHtml=favsHtml+
+    mainSectionHtml=
       '<div class="card"><b>Registrar comida · Elige categoría</b>'+
         '<div style="margin-top:8px">'+catRowsHtml+'</div>'+
       '</div>'+
@@ -2008,7 +2110,8 @@ function vFood(){
       (draft.img?'<img class="prev" src="'+draft.img.url+'">':"")+
       '<p><textarea id="ftxt" rows="3" placeholder="Ej: 2 tacos de pastor con piña, agua de jamaica">'+esc(draft.text)+'</textarea></p>'+
       '<button class="main" id="estimate" '+(draft.busy?"disabled":"")+'>'+(draft.busy?"Calculando con Gemini…":"Estimar calorías con IA")+'</button></div>'+
-      resHtml;
+      resHtml+
+      favsHtml;
   }
 
   var listHtml=T.it.length?T.it.map(function(f){
@@ -2146,6 +2249,9 @@ function vSet(){
   }
 
   return '<h1>Ajustes</h1>'+
+    '<div class="card"><b>☁️ Respaldo en la nube</b>'+
+    '<p class="note">Inicia sesión con tu cuenta para sincronizar tus datos.</p>'+
+    cloudHtml+'</div>'+
     '<div class="card"><b>Samsung Health y Galaxy Watch 7 (Health Connect)</b>'+
     '<p class="note">Estado: '+(st.hc.available?(st.hc.granted?"conectado ✓":"disponible, falta permiso"):"no disponible (¿estás en el APK?)")+'</p>'+
     '<button class="alt" id="hcc">Conectar y dar permisos</button>'+
@@ -2158,11 +2264,7 @@ function vSet(){
       '<p><input type="text" id="model" value="'+esc(st.model)+'" '+(locked?"disabled":"")+'></p>'+
       aiSaveRow+
     '</div>'+
-    '<div class="card"><b>☁️ Respaldo en la nube</b>'+
-    '<p class="note">Inicia sesión con tu cuenta para sincronizar tus datos.</p>'+
-    cloudHtml+'</div>'+
-    extra+
-    '<div class="card"><b>Datos</b><p><button class="alt" id="exp">Copiar historial (JSON)</button></p></div>';
+    extra;
 }
 
 /* ===== LÓGICA ===== */
@@ -2652,6 +2754,18 @@ document.addEventListener("click",async function(e){
     render();
     return;
   }
+  var togTrain=e.target.closest("[data-toggle-trainlist]");
+  if(togTrain){
+    workoutListExpanded=!workoutListExpanded;
+    render();
+    return;
+  }
+  var togSess=e.target.closest("[data-toggle-sessions]");
+  if(togSess){
+    sessionsExpanded=!sessionsExpanded;
+    render();
+    return;
+  }
   var mRow=e.target.closest("[data-mcat]");
   if(mRow){
     draft.cat=mRow.dataset.mcat;
@@ -2745,6 +2859,7 @@ document.addEventListener("click",async function(e){
     var li=+t.dataset.editlog;
     var lItem=st.log[li];
     if(lItem){
+      sessionsExpanded=true;
       editingLogIdx=li;
       confirmDelLogIdx=null;
       logEditDraft={
@@ -2759,7 +2874,7 @@ document.addEventListener("click",async function(e){
   }
   else if(t.id==="save_log_edit")saveEditedLog();
   else if(t.id==="cancel_log_edit"){editingLogIdx=null;logEditDraft=null;render();}
-  else if(t.dataset.askdellog!==undefined){confirmDelLogIdx=+t.dataset.askdellog;editingLogIdx=null;logEditDraft=null;render();}
+  else if(t.dataset.askdellog!==undefined){sessionsExpanded=true;confirmDelLogIdx=+t.dataset.askdellog;editingLogIdx=null;logEditDraft=null;render();}
   else if(t.id==="canceldellog"){confirmDelLogIdx=null;render();}
   else if(t.dataset.dellog!==undefined)deleteLogItem(+t.dataset.dellog);
   else if(t.dataset.ftab){foodTab=t.dataset.ftab;render();}
@@ -2858,7 +2973,6 @@ document.addEventListener("click",async function(e){
   else if(t.id==="sync_now")cloudPull(false);
   else if(t.id==="logout_cloud"){st.cloud={apiKey:window.CFG.key,projectId:window.CFG.proj,email:"",uid:"",idToken:"",refreshToken:"",lastSync:0};save(true);render();toast("Sesión cerrada");}
   else if(t.id==="hcc"){var h=HB();if(!h)return toast("Solo funciona dentro del APK");try{st.hc=await h.requestAccess();}catch(x){toast("Permiso cancelado");}render();}
-  else if(t.id==="exp"){try{await navigator.clipboard.writeText(JSON.stringify({log:st.log,food:st.food,meas:st.meas}));toast("Copiado");}catch(x){toast("No se pudo copiar");}}
 });
 document.addEventListener("change",async function(e){
   var t=e.target;
