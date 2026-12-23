@@ -53,6 +53,12 @@ h2{font-size:1.15rem;margin-top:1.2em}
   cursor:pointer;display:inline-flex;align-items:center;gap:6px;
 }
 .moon-btn.on{background:var(--sakura);color:#2b1920;border-color:var(--sakuraD)}
+.tracker-btn{
+  border:1.5px solid var(--sageD);background:var(--card);color:var(--ink);
+  padding:8px 14px;border-radius:99px;font:inherit;font-weight:700;
+  cursor:pointer;display:inline-flex;align-items:center;gap:6px;
+}
+.tracker-btn.on{background:var(--sageD);color:#fff;border-color:var(--sageD)}
 .moon-card{border-color:var(--sakura);background:linear-gradient(180deg,var(--card),rgba(232,184,196,.16))}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
 .card.collapsible{padding:0;overflow:hidden}
@@ -158,7 +164,7 @@ textarea,input[type=text],input[type=password],input[type=email],input[type=numb
   width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);
   background:var(--bg);color:var(--ink);font:inherit;
 }
-input:disabled{opacity:.72;background:var(--card);color:var(--soft);cursor:not-allowed}
+input:disabled,select:disabled{opacity:.72;background:var(--card);color:var(--soft);cursor:not-allowed}
 nav{
   position:fixed;left:0;right:0;bottom:0;display:flex;
   background:var(--card);border-top:1px solid var(--line);
@@ -311,15 +317,37 @@ window.onerror=function(msg,src,line){
 window.HB=function(){
   return window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.HealthBridge;
 };
-function isBrokenModel(m){
+
+var DEFAULT_AI_MODELS=[
+  {id:"gemini-3.8-flash",label:"gemini-3.8-flash (5 RPM gratis)"},
+  {id:"gemini-3.6-flash",label:"gemini-3.6-flash (5 RPM gratis)"},
+  {id:"gemini-3.1-flash-lite",label:"gemini-3.1-flash-lite (15 RPM gratis)"},
+  {id:"gemini-3.5-flash-lite",label:"gemini-3.5-flash-lite (15 RPM gratis)"},
+  {id:"gemini-3.1-flash-lite-preview",label:"gemini-3.1-flash-lite-preview"},
+  {id:"gemini-flash-latest",label:"gemini-flash-latest"},
+  {id:"gemini-2.5-flash",label:"gemini-2.5-flash"}
+];
+
+function isLegacyInvalidModel(m){
   if(!m)return true;
   var s=String(m).trim().toLowerCase();
-  return s.indexOf("claude-")===0||s==="gemini-3.8-flash"||s==="gemini-3.6-flash"||s==="gemini-3.1-flash-lite"||s.indexOf("gemini-1.5-")===0||s==="gemini-pro";
+  return s.indexOf("claude-")===0;
 }
+
+function isUsableGeminiModel(id){
+  var s=String(id||"").toLowerCase();
+  if(s.indexOf("gemini")===-1)return false;
+  var bad=["tts","audio","live","image","imagen","veo","embedding","aqa","robotics","computer-use","deep-research","customtools"];
+  for(var i=0;i<bad.length;i++){
+    if(s.indexOf(bad[i])!==-1)return false;
+  }
+  return true;
+}
+
 var KEY="entreno-lucia-v1";
 var rawSaved={};
 try{rawSaved=JSON.parse(localStorage.getItem(KEY)||"{}");}catch(e){rawSaved={};}
-if(rawSaved.model&&isBrokenModel(rawSaved.model))rawSaved.model="gemini-2.5-flash";
+if(rawSaved.model&&isLegacyInvalidModel(rawSaved.model))rawSaved.model="gemini-3.8-flash";
 
 var DEFAULT_PHASE_GOALS={
   1:{kcal:1600,protein:110},
@@ -330,6 +358,7 @@ var DEFAULT_PHASE_GOALS={
 
 window.st=Object.assign({
   view:"train",
+  onlyCalorieTracker:false,
   phase:1,
   day:0,
   timelineStep:null,
@@ -343,7 +372,8 @@ window.st=Object.assign({
   favorites:[],
   log:[],
   apiKey:"",
-  model:"gemini-2.5-flash",
+  model:"gemini-3.8-flash",
+  aiModels:[],
   hc:{available:false,granted:false},
   openEx:null,
   openHowTo:null,
@@ -365,7 +395,9 @@ window.st=Object.assign({
 },rawSaved);
 
 var st=window.st;
-if(isBrokenModel(st.model))st.model="gemini-2.5-flash";
+st.onlyCalorieTracker=!!st.onlyCalorieTracker;
+if(isLegacyInvalidModel(st.model))st.model="gemini-3.8-flash";
+if(!Array.isArray(st.aiModels))st.aiModels=[];
 st.sess=Object.assign({checks:{},sets:{},loads:{},start:null},st.sess||{});
 if(!st.sess.loads||typeof st.sess.loads!=="object")st.sess.loads={};
 if(!st.exLoads||typeof st.exLoads!=="object")st.exLoads={};
@@ -398,6 +430,8 @@ if(!Array.isArray(st.favorites))st.favorites=[];
 if(!Array.isArray(st.log))st.log=[];
 if(!Array.isArray(st.meas))st.meas=[];
 var aiEditing=!st.apiKey;
+var aiTesting=false;
+var aiTestMsg="";
 </script>
 <script src="features.js"></script>
 <script>
@@ -1672,6 +1706,7 @@ function mergeState(remote){
 
   if((remote.updatedAt||0)>(st.updatedAt||0)){
     if(Array.isArray(remote.food))st.food=remote.food;
+    if(typeof remote.onlyCalorieTracker==="boolean")st.onlyCalorieTracker=remote.onlyCalorieTracker;
     if(remote.phase)st.phase=remote.phase;
     if(typeof remote.day==="number")st.day=remote.day;
     if(typeof remote.timelineStep==="number")st.timelineStep=remote.timelineStep;
@@ -1684,7 +1719,7 @@ function mergeState(remote){
     if(remote.notif)st.notif=Object.assign(st.notif,remote.notif);
     if(remote.sess)st.sess=Object.assign({checks:{},sets:{},loads:{},start:null},remote.sess);
     if(remote.apiKey){st.apiKey=remote.apiKey;aiEditing=false;}
-    if(remote.model&&!isBrokenModel(remote.model))st.model=remote.model;
+    if(remote.model&&!isLegacyInvalidModel(remote.model))st.model=remote.model;
     st.updatedAt=remote.updatedAt;
   }else{
     st.food=mergeBy(st.food,remote.food,"time");
@@ -1693,7 +1728,7 @@ function mergeState(remote){
       aiEditing=false;
     }
   }
-  if(isBrokenModel(st.model))st.model="gemini-2.5-flash";
+  if(isLegacyInvalidModel(st.model))st.model="gemini-3.8-flash";
   mergeChallengeState(remote.challenge);
   syncTimelineFromLog(st.phase,false);
 }
@@ -1705,6 +1740,7 @@ async function cloudPush(silent){
   if(!ak||!pid||!c.uid||!c.idToken)return;
   activeChallenge();
   var payload={
+    onlyCalorieTracker:st.onlyCalorieTracker,
     phase:st.phase,day:st.day,timelineStep:st.timelineStep,phaseProgress:st.phaseProgress,
     phaseGoals:st.phaseGoals,exLoads:st.exLoads,moonMode:st.moonMode,moonDay:st.moonDay,
     sess:st.sess,food:st.food,favorites:st.favorites,log:st.log,meas:st.meas,goal:st.goal,
@@ -1996,7 +2032,12 @@ function enhanceSetView(){
 function render(){
   try{
     applyPhaseTheme();
+    if(st.onlyCalorieTracker&&(st.view==="train"||st.view==="prog")){
+      st.view="food";
+    }
     document.querySelectorAll("nav button").forEach(function(b){
+      var hideTab=st.onlyCalorieTracker&&(b.dataset.v==="train"||b.dataset.v==="prog");
+      b.style.display=hideTab?"none":"";
       b.classList.toggle("on",b.dataset.v===st.view);
     });
     var html="";
@@ -2399,10 +2440,17 @@ function renderFoodGoalsCard(T){
   var phaseRangeLabel=pId===4?"~2,000–2,100 kcal":("~"+targetKcal.toLocaleString("es-MX")+" kcal");
   var dayWord=foodDateOffset===0?"hoy":"ese día";
 
+  var headerTagHtml=st.onlyCalorieTracker
+    ?'<b>Metas diarias</b>'
+    :'<div>'+
+      '<span class="tag">'+esc(pObj.name)+' · '+esc(pObj.sub)+'</span>'+
+      (st.moonMode?' <span class="tag pink">🌙 Moon Cycle</span>':'')+
+    '</div>';
+
   var editArea="";
   if(editingFoodGoal){
     editArea='<div class="portion-box" style="margin-top:10px">'+
-      '<b>Editar meta para '+esc(pObj.name)+'</b>'+
+      '<b>'+(st.onlyCalorieTracker?'Editar meta diaria':('Editar meta para '+esc(pObj.name)))+'</b>'+
       '<div class="macro-grid" style="grid-template-columns:1fr 1fr;margin-top:6px">'+
         '<div><label class="note">Calorías (kcal)</label><input type="number" id="fg_kcal" value="'+targetKcal+'"></div>'+
         '<div><label class="note">Proteína (g)</label><input type="number" id="fg_prot" value="'+targetProt+'"></div>'+
@@ -2421,10 +2469,7 @@ function renderFoodGoalsCard(T){
 
   return '<div class="card">'+
     '<div class="card-head">'+
-      '<div>'+
-        '<span class="tag">'+esc(pObj.name)+' · '+esc(pObj.sub)+'</span>'+
-        (st.moonMode?' <span class="tag pink">🌙 Moon Cycle</span>':'')+
-      '</div>'+
+      headerTagHtml+
       '<button type="button" class="icon-btn" id="toggle_fgoal_edit" title="Editar meta de calorías y proteína">✏️</button>'+
     '</div>'+
     '<div class="goal-row">'+
@@ -2639,12 +2684,36 @@ function vFood(){
   var syncFoodBtn=(HB()&&T.it.length)?'<button class="alt" id="sync_food_hc" style="padding:5px 10px;font-size:.82rem">↻ Sincronizar con Samsung Health</button>':"";
   var sectionTitle=foodDateOffset===0?"Hoy":formatFoodDayLabel(foodDateOffset,T.dateObj);
 
-  return '<h1>Comida</h1>'+
+  return '<div class="topbar">'+
+      '<h1>Comida</h1>'+
+      '<button type="button" class="tracker-btn '+(st.onlyCalorieTracker?"on":"")+'" id="toggle_only_cal">Only Calorie Tracker'+(st.onlyCalorieTracker?' · Activo':'')+'</button>'+
+    '</div>'+
     dayNavHtml+
     renderFoodGoalsCard(T)+
     tabsHtml+
     mainSectionHtml+
     '<div class="card-head" style="margin-top:1.2em"><h2 style="margin:0">'+esc(sectionTitle)+'</h2>'+syncFoodBtn+'</div><div class="card">'+listHtml+'</div>';
+}
+
+function buildModelOptionsHtml(curModel){
+  var seen={};
+  var list=[];
+  DEFAULT_AI_MODELS.forEach(function(m){
+    seen[m.id]=true;
+    list.push({id:m.id,label:m.label});
+  });
+  (st.aiModels||[]).forEach(function(id){
+    if(id&&!seen[id]){
+      seen[id]=true;
+      list.push({id:id,label:id+" (Detectado en tu cuenta)"});
+    }
+  });
+  var isListed=!!seen[curModel];
+  var opts=list.map(function(m){
+    return '<option value="'+esc(m.id)+'" '+(m.id===curModel?"selected":"")+'>'+esc(m.label)+'</option>';
+  }).join("");
+  opts+='<option value="__custom__" '+(!isListed?"selected":"")+'>Otro modelo (escribir ID abajo)…</option>';
+  return opts;
 }
 
 function vSet(){
@@ -2716,9 +2785,12 @@ function vSet(){
     remindersCardHtml+
     '<div class="card">'+
       '<div class="card-head"><b>API de IA (Google AI Studio · Gemini)</b>'+aiBtnHtml+'</div>'+
-      '<p class="note">'+(locked?"Campos bloqueados. Toca ✏️ para modificar.":"Obtén tu clave gratis en <b>aistudio.google.com</b> (empieza con <code>AIza…</code>).")+'</p>'+
+      '<p class="note">'+(locked?"Campos bloqueados. Toca ✏️ para modificar.":"Nivel gratuito: usa <b>gemini-3.8-flash</b> (5 RPM) o <b>gemini-3.1-flash-lite</b> (15 RPM). Si alcanzas el límite por minuto, espera 60 s.")+'</p>'+
       '<p><input type="password" id="key" placeholder="AIzaSy…" value="'+esc(st.apiKey)+'" '+(locked?"disabled":"")+'></p>'+
-      '<p><input type="text" id="model" value="'+esc(st.model)+'" '+(locked?"disabled":"")+'></p>'+
+      '<p><label class="note">Modelo rápido:</label><select id="model_sel" '+(locked?"disabled":"")+'>'+buildModelOptionsHtml(st.model)+'</select></p>'+
+      '<p><label class="note">ID exacto del modelo:</label><input type="text" id="model" placeholder="Ej: gemini-3.8-flash" value="'+esc(st.model)+'" '+(locked?"disabled":"")+'></p>'+
+      '<button type="button" class="alt" id="test_ai_conn" '+(aiTesting?"disabled":"")+' style="width:100%">'+(aiTesting?"Consultando modelos…":"🔍 Verificar API y cargar modelos disponibles")+'</button>'+
+      (aiTestMsg?'<p class="note" style="margin-top:8px;padding:8px;border-radius:8px;background:var(--bg)">'+esc(aiTestMsg)+'</p>':"")+
       aiSaveRow+
     '</div>'+
     extra;
@@ -2747,16 +2819,63 @@ function shrink(file){
   });
 }
 
-async function callGeminiModel(mdl,parts){
+function modelRankScore(id){
+  var s=String(id||"").toLowerCase();
+  if(s==="gemini-3.8-flash")return 100;
+  if(s==="gemini-3.6-flash")return 96;
+  if(s==="gemini-3.1-flash-lite")return 94;
+  if(s==="gemini-3.5-flash-lite")return 92;
+  if(s==="gemini-3.1-flash-lite-preview")return 90;
+  if(s==="gemini-flash-latest")return 88;
+  if(s==="gemini-2.5-flash")return 85;
+  if(s.indexOf("flash")!==-1)return 60;
+  return 40;
+}
+
+async function fetchAvailableGeminiModels(apiKey){
+  var key=(apiKey||st.apiKey||"").trim();
+  if(!key)return[];
+  try{
+    var r=await fetch("https://generativelanguage.googleapis.com/v1beta/models?key="+encodeURIComponent(key));
+    var j=await r.json();
+    if(!r.ok){
+      var err=new Error((j.error&&j.error.message)||("HTTP "+r.status));
+      err.status=r.status;
+      throw err;
+    }
+    var ids=(j.models||[]).filter(function(m){
+      var methods=m.supportedGenerationMethods||[];
+      var cleanName=(m.name||"").replace(/^models\//,"");
+      return methods.indexOf("generateContent")!==-1&&isUsableGeminiModel(cleanName);
+    }).map(function(m){
+      return m.name.replace(/^models\//,"");
+    });
+    ids.sort(function(a,b){
+      var diff=modelRankScore(b)-modelRankScore(a);
+      return diff!==0?diff:b.localeCompare(a);
+    });
+    st.aiModels=ids;
+    save(true);
+    return ids;
+  }catch(e){
+    throw e;
+  }
+}
+
+async function callGeminiModel(mdl,parts,skipJsonMime){
   var apiKey=(st.apiKey||"").trim();
+  var genCfg=skipJsonMime?{temperature:0.2}:{responseMimeType:"application/json",temperature:0.2};
   var r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(mdl)+":generateContent?key="+encodeURIComponent(apiKey),{
     method:"POST",
     headers:{"content-type":"application/json"},
-    body:JSON.stringify({contents:[{parts:parts}],generationConfig:{responseMimeType:"application/json",temperature:0.2}})
+    body:JSON.stringify({contents:[{parts:parts}],generationConfig:genCfg})
   });
   var j=await r.json();
   if(!r.ok){
     var msg=(j.error&&j.error.message)||String(r.status);
+    if(!skipJsonMime&&r.status===400&&(msg.toLowerCase().indexOf("mime")!==-1||msg.toLowerCase().indexOf("json")!==-1)){
+      return await callGeminiModel(mdl,parts,true);
+    }
     var err=new Error(msg);
     err.status=r.status;
     throw err;
@@ -2770,44 +2889,25 @@ async function callGeminiModel(mdl,parts){
   return JSON.parse(t.slice(sIdx,eIdx+1));
 }
 
-async function discoverFlashModel(){
-  var apiKey=(st.apiKey||"").trim();
-  if(!apiKey)return null;
-  try{
-    var r=await fetch("https://generativelanguage.googleapis.com/v1beta/models?key="+encodeURIComponent(apiKey));
-    if(!r.ok)return null;
-    var j=await r.json();
-    var list=(j.models||[]).filter(function(m){
-      var methods=m.supportedGenerationMethods||[];
-      return methods.indexOf("generateContent")!==-1&&m.name&&m.name.toLowerCase().indexOf("flash")!==-1;
-    });
-    if(!list.length)return null;
-    list.sort(function(a,b){return b.name.localeCompare(a.name);});
-    return list[0].name.replace(/^models\//,"");
-  }catch(e){
-    return null;
-  }
-}
-
 async function runGeminiQuery(parts){
-  var rawPrimary=(st.model||"gemini-2.5-flash").trim();
-  var primary=isBrokenModel(rawPrimary)?"gemini-2.5-flash":rawPrimary;
-  var queue=[
-    primary,
-    "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
-    "gemini-3-flash-preview",
-    "gemini-3.1-flash-lite-preview",
-    "gemini-2.0-flash"
-  ].filter(function(m,idx,arr){
-    return m&&arr.indexOf(m)===idx;
-  });
+  var apiKey=(st.apiKey||"").trim();
+  if(!apiKey)throw new Error("Falta tu API key de Google AI Studio");
+  var rawPrimary=(st.model||"gemini-3.8-flash").trim();
+  var primary=isLegacyInvalidModel(rawPrimary)?"gemini-3.8-flash":rawPrimary;
+
+  var queue=[primary]
+    .concat(st.aiModels||[])
+    .concat(DEFAULT_AI_MODELS.map(function(m){return m.id;}))
+    .filter(function(m,idx,arr){
+      return m&&arr.indexOf(m)===idx;
+    });
 
   var lastErr=null;
-  var hadModelIssue=false;
+  var had404=false;
+  var allRateLimited=true;
   for(var i=0;i<queue.length;i++){
     try{
-      var out=await callGeminiModel(queue[i],parts);
+      var out=await callGeminiModel(queue[i],parts,false);
       if(st.model!==queue[i]){
         st.model=queue[i];
         save(true);
@@ -2820,22 +2920,64 @@ async function runGeminiQuery(parts){
         throw new Error("Tu API key de Gemini no es válida. Revísala en Ajustes.");
       }
       var isModelIssue=e.status===404||em.indexOf("not found")!==-1||em.indexOf("no longer available")!==-1||em.indexOf("not supported")!==-1;
-      var isTempIssue=e.status===429||e.status===500||e.status===503||em.indexOf("high demand")!==-1||em.indexOf("overloaded")!==-1||em.indexOf("quota")!==-1;
-      if(isModelIssue)hadModelIssue=true;
+      var isRateIssue=e.status===429||em.indexOf("quota")!==-1||em.indexOf("rate limit")!==-1||em.indexOf("resource_exhausted")!==-1;
+      var isTempIssue=isRateIssue||e.status===500||e.status===503||em.indexOf("high demand")!==-1||em.indexOf("overloaded")!==-1;
+      if(!isRateIssue)allRateLimited=false;
+      if(isModelIssue)had404=true;
       if(!isModelIssue&&!isTempIssue)break;
     }
   }
 
-  if(hadModelIssue){
-    var discovered=await discoverFlashModel();
-    if(discovered&&queue.indexOf(discovered)===-1){
-      var res=await callGeminiModel(discovered,parts);
-      st.model=discovered;
-      save(true);
-      return res;
+  if(had404){
+    try{
+      var liveModels=await fetchAvailableGeminiModels(apiKey);
+      for(var k=0;k<liveModels.length;k++){
+        if(queue.indexOf(liveModels[k])!==-1)continue;
+        try{
+          var res=await callGeminiModel(liveModels[k],parts,false);
+          st.model=liveModels[k];
+          save(true);
+          return res;
+        }catch(e2){
+          lastErr=e2;
+        }
+      }
+    }catch(e3){
+      lastErr=e3;
     }
   }
+  if(allRateLimited&&lastErr){
+    throw new Error("Límite por minuto alcanzado en AI Studio (nivel gratuito). Espera 60 segundos e intenta de nuevo.");
+  }
   throw lastErr||new Error("Error desconocido con Gemini");
+}
+
+async function testAiConnection(){
+  var kEl=$("#key"),mEl=$("#model");
+  var keyVal=((kEl?kEl.value:st.apiKey)||"").trim();
+  if(!keyVal)return toast("Ingresa primero tu API key de Google AI Studio");
+  st.apiKey=keyVal;
+  if(mEl&&mEl.value.trim())st.model=mEl.value.trim();
+  aiTesting=true;
+  aiTestMsg="Consultando modelos disponibles en tu cuenta…";
+  render();
+  try{
+    var models=await fetchAvailableGeminiModels(keyVal);
+    if(!models.length){
+      throw new Error("Tu clave respondió, pero no devolvió modelos compatibles.");
+    }
+    if(models.indexOf(st.model)===-1){
+      st.model=models[0];
+    }
+    aiTestMsg="✓ API válida · "+models.length+" modelos cargados (sin gastar cuota RPM). Modelo activo: "+st.model;
+    toast("✓ API verificada ("+models.length+" modelos)");
+  }catch(e){
+    aiTestMsg="✕ Error: "+e.message;
+    toast("Error de conexión: "+e.message,7000);
+  }
+  aiTesting=false;
+  save(true);
+  render();
 }
 
 async function estimate(){
@@ -2844,7 +2986,7 @@ async function estimate(){
   draft.busy=true;render();
   var selCat=getMealCatObj(draft.cat);
   var parts=[];
-  if(draft.img)parts.push({inline_data:{mime_type:"image/jpeg",data:draft.img.b64}});
+  if(draft.img)parts.push({inlineData:{mimeType:"image/jpeg",data:draft.img.b64}});
   parts.push({text:"Categoría: "+selCat.name+"\nComida: "+(draft.text||"(solo foto)")+"\nEstima las calorías de esta comida/porción. Responde SOLO con un JSON válido: {\"name\":string corto,\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"notes\":string con supuestos de porción}. Es una estimación aproximada; en México asume porciones típicas."});
   try{
     var res=await runGeminiQuery(parts);
@@ -2866,7 +3008,7 @@ async function consultCalories(){
   if(!lookup.img&&!lookup.text.trim())return toast("Escribe un alimento o sube una foto para consultar");
   lookup.busy=true;render();
   var parts=[];
-  if(lookup.img)parts.push({inline_data:{mime_type:"image/jpeg",data:lookup.img.b64}});
+  if(lookup.img)parts.push({inlineData:{mimeType:"image/jpeg",data:lookup.img.b64}});
   parts.push({text:"Consulta nutricional (antes de añadir, para ajustar porciones): "+(lookup.text||"(solo foto)")+"\nCalcula las calorías y macronutrientes de la porción indicada (si no especifica cantidad, asume 1 porción estándar en México e indícalo claramente). Responde SOLO con un JSON válido: {\"name\":string corto del alimento,\"portion\":string describiendo la porción base (ej. '1 pieza (60 g)' o '100 g'),\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"notes\":string con equivalencias prácticas para ajustar porciones}."});
   try{
     var res=await runGeminiQuery(parts);
@@ -3267,8 +3409,8 @@ async function finish(){
 function lockAiSettings(){
   var kEl=$("#key"),mEl=$("#model");
   var kVal=(kEl?kEl.value:st.apiKey).trim();
-  var mVal=(mEl?mEl.value:st.model).trim()||"gemini-2.5-flash";
-  if(isBrokenModel(mVal))mVal="gemini-2.5-flash";
+  var mVal=(mEl?mEl.value:st.model).trim()||"gemini-3.8-flash";
+  if(isLegacyInvalidModel(mVal))mVal="gemini-3.8-flash";
   if(!kVal)return toast("Ingresa primero tu API Key");
   st.apiKey=kVal;
   st.model=mVal;
@@ -3308,6 +3450,7 @@ document.addEventListener("click",async function(e){
   }
   var t=e.target.closest("button");if(!t)return;
   if(t.dataset.v){
+    if(st.onlyCalorieTracker&&(t.dataset.v==="train"||t.dataset.v==="prog"))return;
     if(st.view==="set"&&st.apiKey)aiEditing=false;
     if(t.dataset.v!=="train"&&guided.active){guided.active=false;clearInterval(guided.timer);clearExTimer();}
     st.view=t.dataset.v;
@@ -3321,6 +3464,18 @@ document.addEventListener("click",async function(e){
     render();
     if(st.view==="set")hcStatus();
   }
+  else if(t.id==="toggle_only_cal"){
+    st.onlyCalorieTracker=!st.onlyCalorieTracker;
+    if(st.onlyCalorieTracker){
+      if(guided.active){guided.active=false;clearInterval(guided.timer);clearExTimer();}
+      st.view="food";
+      toast("Modo Only Calorie Tracker activado");
+    }else{
+      toast("Modo Only Calorie Tracker desactivado");
+    }
+    render();
+  }
+  else if(t.id==="test_ai_conn")testAiConnection();
   else if(t.dataset.qload){
     var qk=t.dataset.qload;
     var qv=t.dataset.qval||"";
@@ -3364,7 +3519,7 @@ document.addEventListener("click",async function(e){
     var pVal=Math.max(30,Math.round(Number(pEl?pEl.value:0)||DEFAULT_PHASE_GOALS[pId].protein));
     st.phaseGoals[pId]={kcal:kVal,protein:pVal};
     editingFoodGoal=false;
-    toast("Meta de Fase "+pId+" actualizada ✓");
+    toast(st.onlyCalorieTracker?"Meta diaria actualizada ✓":("Meta de Fase "+pId+" actualizada ✓"));
     render();
   }
   else if(t.id==="reset_food_goal"){
@@ -3561,8 +3716,18 @@ document.addEventListener("change",async function(e){
   else if(t.id==="el_date"&&logEditDraft){logEditDraft.date=t.value;}
   else if(t.id==="dmult_in"){draft.mult=Math.max(0.05,parseFloat(t.value)||1);render();}
   else if(t.id==="lmult_in"){lookup.mult=Math.max(0.05,parseFloat(t.value)||1);render();}
+  else if(t.id==="model_sel"){
+    if(t.value!=="__custom__"){
+      st.model=t.value;
+      save();
+      render();
+    }else{
+      var mIn=$("#model");
+      if(mIn)mIn.focus();
+    }
+  }
   else if(t.id==="key"){st.apiKey=t.value.trim();save();}
-  else if(t.id==="model"){st.model=t.value.trim();save();}
+  else if(t.id==="model"){st.model=t.value.trim();save();render();}
 });
 document.addEventListener("input",function(e){
   var t=e.target;
