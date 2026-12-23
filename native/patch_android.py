@@ -65,3 +65,15 @@ for d in pathlib.Path("native/icons").glob("mipmap-*"):
     for old in dest.glob("ic_launcher*.webp"):
         old.unlink()
 print("Icono aplicado")
+
+# --- Widget 2x2 ---
+shutil.copy("native/CalorieWidget.kt", src / "CalorieWidget.kt")
+for name, folder in [("widget_cal.xml", "layout"), ("widget_cal_info.xml", "xml")]:
+    (res / folder).mkdir(parents=True, exist_ok=True)
+    shutil.copy("native/" + name, res / folder / name)
+sub("app/src/main/AndroidManifest.xml", "</application>", """    <receiver android:name=".CalorieWidget" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_cal_info" />
+        </receiver>
+    </application>""")
+print("Widget aplicado")
