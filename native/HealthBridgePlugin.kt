@@ -124,6 +124,15 @@ class HealthBridgePlugin : Plugin() {
     }
 
     @PluginMethod
+    fun updateWidget(call: PluginCall) {
+        val e = context.getSharedPreferences("widget", android.content.Context.MODE_PRIVATE).edit()
+        listOf("day", "kcal", "goal", "real", "rec").forEach { e.putString(it, call.getString(it)) }
+        e.apply()
+        CalorieWidget.refresh(context)
+        call.resolve()
+    }
+
+    @PluginMethod
     fun authenticate(call: PluginCall) {
         val act = activity as FragmentActivity
         val auth = BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
